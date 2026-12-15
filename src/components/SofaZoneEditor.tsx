@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Check, Plus, RotateCcw, Trash2 } from 'lucide-react'
 import type { SofaZone } from '../lib/brainApi'
+import { useI18n } from '../lib/i18n'
 
 interface Props {
   imageUrl: string
@@ -23,6 +24,7 @@ const DEFAULT_ZONES: SofaZone[] = [
 ]
 
 export default function SofaZoneEditor({ imageUrl, zones, approachMarginPct, onSave }: Props) {
+  const { t } = useI18n()
   const [localZones, setLocalZones] = useState<SofaZone[]>(zones.length > 0 ? zones : DEFAULT_ZONES)
   const [activeIdx, setActiveIdx] = useState(0)
   const [margin, setMargin] = useState(approachMarginPct)
@@ -94,7 +96,7 @@ export default function SofaZoneEditor({ imageUrl, zones, approachMarginPct, onS
     const id = `sofa-${Date.now()}`
     const next: SofaZone = {
       id,
-      name: `ספה ${localZones.length + 1}`,
+      name: `${t('ספה')} ${localZones.length + 1}`,
       points: [
         [0.3, 0.35],
         [0.7, 0.35],
@@ -142,22 +144,22 @@ export default function SofaZoneEditor({ imageUrl, zones, approachMarginPct, onS
             className={`pill ${idx === activeIdx ? 'pill-ok' : ''}`}
             onClick={() => setActiveIdx(idx)}
           >
-            {z.name} ({z.points.length})
+            {t(z.name)} ({z.points.length})
           </button>
         ))}
         <button type="button" className="pill" onClick={addNewSofa}>
           <Plus size={13} />
-          <span>הוסף ספה</span>
+          <span>{t('הוסף ספה')}</span>
         </button>
       </div>
 
       <p className="muted small">
-        גרור את הנקודות הירוקות על גבולות הספה, או לחץ על התמונה כדי להוסיף פינות חדשות.
+        {t('גרור את הנקודות הירוקות על גבולות הספה, או לחץ על התמונה כדי להוסיף פינות חדשות.')}
       </p>
 
       {/* Wrapper sizes strictly to the natural camera aspect ratio so normalized SVG points match OpenCV pixels 1:1 */}
       <div className="zone-canvas-wrap">
-        <img src={imageUrl} alt="תצוגת מצלמת הספות" className="zone-bg-img" />
+        <img src={imageUrl} alt={t('תצוגת מצלמת הספות')} className="zone-bg-img" />
         <svg
           ref={svgRef}
           viewBox="0 0 100 100"
@@ -208,7 +210,7 @@ export default function SofaZoneEditor({ imageUrl, zones, approachMarginPct, onS
       </div>
 
       <div className="field">
-        <label>טווח התקרבות לספות (שוליים סביב הספה): {margin}%</label>
+        <label>{t('טווח התקרבות לספות (שוליים סביב הספה):')} {margin}%</label>
         <input
           type="range"
           min={0}
@@ -221,24 +223,24 @@ export default function SofaZoneEditor({ imageUrl, zones, approachMarginPct, onS
           }}
         />
         <span className="muted small">
-          0% = רק כשבויקה ממש על הספה • 8%–15% = מזהה גם כשהוא מתקרב ומתכונן לקפוץ
+          {t('0% = רק כשבויקה ממש על הספה • 8%–15% = מזהה גם כשהוא מתקרב ומתכונן לקפוץ')}
         </span>
       </div>
 
       <div className="zone-actions">
         <button type="button" className="btn btn-secondary" onClick={clearCurrentPoints}>
           <RotateCcw size={15} />
-          <span>נקה נקודות</span>
+          <span>{t('נקה נקודות')}</span>
         </button>
         {localZones.length > 1 && (
           <button type="button" className="btn btn-secondary" onClick={deleteCurrentZone}>
             <Trash2 size={15} />
-            <span>מחק ספה זו</span>
+            <span>{t('מחק ספה זו')}</span>
           </button>
         )}
         <button type="button" className="btn btn-accent" onClick={() => void handleSave()} disabled={saving}>
           <Check size={16} />
-          <span>{savedMsg ? 'נשמר במוח!' : saving ? 'שומר…' : dirty ? 'שמור אזור ספות *' : 'שמור אזור ספות'}</span>
+          <span>{savedMsg ? t('נשמר במוח!') : saving ? t('שומר…') : dirty ? t('שמור אזור ספות *') : t('שמור אזור ספות')}</span>
         </button>
       </div>
     </div>

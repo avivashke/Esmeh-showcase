@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Accessibility, RotateCcw, X } from 'lucide-react'
+import { useI18n } from '../lib/i18n'
 
 interface A11yPrefs {
   fontScale: number
@@ -51,6 +52,7 @@ export default function AccessibilityWidget({
   externalOpen?: boolean
   onExternalClose?: () => void
 }) {
+  const { t } = useI18n()
   const [open, setOpen] = useState(false)
   const [prefs, setPrefs] = useState<A11yPrefs>(() => loadPrefs())
   const fabRef = useRef<HTMLButtonElement>(null)
@@ -121,13 +123,13 @@ export default function AccessibilityWidget({
         ref={fabRef}
         type="button"
         onClick={() => setOpen(true)}
-        aria-label="פתח תפריט נגישות (Alt+A)"
+        aria-label={t('פתח תפריט נגישות (Alt+A)')}
         aria-haspopup="dialog"
         aria-expanded={isOpen}
         className="a11y-fab"
       >
         <Accessibility size={16} aria-hidden="true" />
-        <span>נגישות</span>
+        <span>{t('נגישות')}</span>
       </button>
 
       {isOpen && (
@@ -141,38 +143,38 @@ export default function AccessibilityWidget({
           <div ref={panelRef} className="modal-card" onClick={(e) => e.stopPropagation()}>
             <div className="modal-header">
               <div>
-                <h2 id="esmeh-a11y-title">תפריט נגישות · Esmeh</h2>
-                <p className="muted small">ת״י 5568 ברמת AA · קיצור: Alt + A</p>
+                <h2 id="esmeh-a11y-title">{t('תפריט נגישות · Esmeh')}</h2>
+                <p className="muted small">{t('ת״י 5568 ברמת AA · קיצור: Alt + A')}</p>
               </div>
               <button
                 ref={closeBtnRef}
                 type="button"
                 className="icon-btn ghost"
                 onClick={close}
-                aria-label="סגור תפריט נגישות"
+                aria-label={t('סגור תפריט נגישות')}
               >
                 <X size={18} aria-hidden="true" />
               </button>
             </div>
 
             <div className="a11y-font-row">
-              <span>גודל גופן ({prefs.fontScale}%)</span>
+              <span>{t('גודל גופן')} ({prefs.fontScale}%)</span>
               <div className="a11y-font-btns">
-                <button type="button" className="btn btn-secondary" aria-label="הקטן גופן" onClick={() => setPrefs((p) => ({ ...p, fontScale: Math.max(90, p.fontScale - 10) }))}>א-</button>
-                <button type="button" className="btn btn-secondary" aria-label="אפס גודל גופן" onClick={() => setPrefs((p) => ({ ...p, fontScale: 100 }))}>100%</button>
-                <button type="button" className="btn btn-secondary" aria-label="הגדל גופן" onClick={() => setPrefs((p) => ({ ...p, fontScale: Math.min(140, p.fontScale + 10) }))}>א+</button>
+                <button type="button" className="btn btn-secondary" aria-label={t('הקטן גופן')} onClick={() => setPrefs((p) => ({ ...p, fontScale: Math.max(90, p.fontScale - 10) }))}>A-</button>
+                <button type="button" className="btn btn-secondary" aria-label={t('אפס גודל גופן')} onClick={() => setPrefs((p) => ({ ...p, fontScale: 100 }))}>100%</button>
+                <button type="button" className="btn btn-secondary" aria-label={t('הגדל גופן')} onClick={() => setPrefs((p) => ({ ...p, fontScale: Math.min(140, p.fontScale + 10) }))}>A+</button>
               </div>
             </div>
 
             <div className="a11y-grid">
               {(
                 [
-                  ['highContrast', 'ניגודיות גבוהה'],
-                  ['grayscale', 'גווני אפור'],
-                  ['highlightLinks', 'הדגשת קישורים וכותרות'],
-                  ['readableFont', 'גופן קריא'],
-                  ['reducedMotion', 'עצירת הנפשות'],
-                  ['largeCursor', 'סמן מוגדל']
+                  ['highContrast', t('ניגודיות גבוהה')],
+                  ['grayscale', t('גווני אפור')],
+                  ['highlightLinks', t('הדגשת קישורים וכותרות')],
+                  ['readableFont', t('גופן קריא')],
+                  ['reducedMotion', t('עצירת הנפשות')],
+                  ['largeCursor', t('סמן מוגדל')]
                 ] as const
               ).map(([key, label]) => (
                 <button
@@ -196,7 +198,7 @@ export default function AccessibilityWidget({
                   onOpenStatement()
                 }}
               >
-                הצהרת נגישות (ת״י 5568)
+                {t('הצהרת נגישות (ת״י 5568)')}
               </button>
               <button
                 type="button"
@@ -204,7 +206,7 @@ export default function AccessibilityWidget({
                 onClick={() => setPrefs({ ...DEFAULT_PREFS })}
               >
                 <RotateCcw size={15} aria-hidden="true" />
-                <span>איפוס הגדרות נגישות</span>
+                <span>{t('איפוס הגדרות נגישות')}</span>
               </button>
             </div>
           </div>

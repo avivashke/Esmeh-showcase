@@ -15,15 +15,17 @@ import {
   Trash2
 } from 'lucide-react'
 import { AuthDevicesResponse, brainFetch } from '../lib/brainApi'
+import { tri, type Lang } from '../lib/i18nEs'
 
 interface Props {
   brainBase: string
   publicBaseUrl?: string
-  lang?: 'he' | 'es'
+  lang?: Lang
 }
 
 export default function DeviceManager({ brainBase, publicBaseUrl, lang = 'he' }: Props) {
-  const isEs = lang === 'es'
+  const L = (he: string, es: string, en: string) => tri(lang, he, es, en)
+  const locale = lang === 'es' ? 'es-ES' : lang === 'en' ? 'en-US' : 'he-IL'
   const [data, setData] = useState<AuthDevicesResponse | null>(null)
   const [newName, setNewName] = useState('')
   const [newRole, setNewRole] = useState<'phone' | 'tablet' | 'pc'>('phone')
@@ -49,7 +51,11 @@ export default function DeviceManager({ brainBase, publicBaseUrl, lang = 'he' }:
   }, [load])
 
   const createInvite = async () => {
-    const cleanName = newName.trim() || (newRole === 'tablet' ? 'טאבלט בבית' : 'טלפון חדש')
+    const cleanName =
+      newName.trim() ||
+      (newRole === 'tablet'
+        ? L('טאבלט בבית', 'Tablet en casa', 'Tablet at home')
+        : L('טלפון חדש', 'Teléfono nuevo', 'New phone'))
     setBusy(true)
     setError(null)
     try {
@@ -119,23 +125,25 @@ export default function DeviceManager({ brainBase, publicBaseUrl, lang = 'he' }:
       <div className="alerts-header">
         <h3 style={{ margin: 0 }}>
           <KeyRound size={16} style={{ verticalAlign: 'middle', marginInlineEnd: 6 }} />
-          {isEs ? 'Dispositivos autorizados y seguridad' : 'ניהול מכשירים מאושרים ואבטחה'}
+          {L('ניהול מכשירים מאושרים ואבטחה', 'Dispositivos autorizados y seguridad', 'Approved devices and security')}
         </h3>
         <div style={{ display: 'flex', gap: 6 }}>
-          <button type="button" className="icon-btn" onClick={() => void load()} title={isEs ? 'Actualizar' : 'רענן'}>
+          <button type="button" className="icon-btn" onClick={() => void load()} title={L('רענן', 'Actualizar', 'Refresh')}>
             <RefreshCw size={15} />
           </button>
           <button type="button" className="btn btn-secondary" onClick={() => void logout()}>
             <LogOut size={14} />
-            <span>{isEs ? 'Salir' : 'התנתק'}</span>
+            <span>{L('התנתק', 'Salir', 'Log out')}</span>
           </button>
         </div>
       </div>
 
       <p className="muted small" style={{ margin: 0 }}>
-        {isEs
-          ? 'Crea un enlace de invitación de un solo uso para cada teléfono o tablet. Puedes revocar cualquier dispositivo sin afectar a los demás.'
-          : 'צור קישור הזמנה חד-פעמי לכל טלפון או טאבלט. ניתן לבטל מכשיר בודד בכל רגע בלי לנתק את שאר המכשירים.'}
+        {L(
+          'צור קישור הזמנה חד-פעמי לכל טלפון או טאבלט. ניתן לבטל מכשיר בודד בכל רגע בלי לנתק את שאר המכשירים.',
+          'Crea un enlace de invitación de un solo uso para cada teléfono o tablet. Puedes revocar cualquier dispositivo sin afectar a los demás.',
+          'Create a one-time invite link for each phone or tablet. You can revoke any single device at any time without disconnecting the others.'
+        )}
       </p>
 
       {error && (
@@ -151,7 +159,11 @@ export default function DeviceManager({ brainBase, publicBaseUrl, lang = 'he' }:
           <input
             value={newName}
             onChange={(e) => setNewName(e.target.value)}
-            placeholder={isEs ? 'Nombre del dispositivo (ej. iPhone de Aviv)' : 'שם המכשיר (למשל: אייפון אביב / סמסונג יולי)'}
+            placeholder={L(
+              'שם המכשיר (למשל: אייפון אביב / סמסונג יולי)',
+              'Nombre del dispositivo (ej. iPhone de Aviv)',
+              'Device name (e.g. Aviv iPhone / Yuli Samsung)'
+            )}
           />
           <select
             className="cfg-select"
@@ -159,21 +171,27 @@ export default function DeviceManager({ brainBase, publicBaseUrl, lang = 'he' }:
             value={newRole}
             onChange={(e) => setNewRole(e.target.value as 'phone' | 'tablet' | 'pc')}
           >
-            <option value="phone">{isEs ? 'Teléfono' : 'טלפון'}</option>
-            <option value="tablet">{isEs ? 'Tablet' : 'טאבלט'}</option>
+            <option value="phone">{L('טלפון', 'Teléfono', 'Phone')}</option>
+            <option value="tablet">{L('טאבלט', 'Tablet', 'Tablet')}</option>
             <option value="pc">PC</option>
           </select>
         </div>
         <button type="button" className="btn btn-accent full" disabled={busy} onClick={() => void createInvite()}>
           <Plus size={15} />
-          <span>{isEs ? 'Crear enlace de invitación (1 uso, 24h)' : 'צור קישור הזמנה חד-פעמי (תוקף 24 שעות)'}</span>
+          <span>
+            {L(
+              'צור קישור הזמנה חד-פעמי (תוקף 24 שעות)',
+              'Crear enlace de invitación (1 uso, 24h)',
+              'Create one-time invite link (valid 24 hours)'
+            )}
+          </span>
         </button>
       </div>
 
       {latestInviteUrl && (
         <div className="gdrive-status-box ok" style={{ flexDirection: 'column', alignItems: 'center', gap: 8 }}>
           <strong style={{ fontSize: '0.9rem' }}>
-            {isEs ? 'Enlace de un solo uso listo:' : 'קישור הזמנה חד-פעמי מוכן:'}
+            {L('קישור הזמנה חד-פעמי מוכן:', 'Enlace de un solo uso listo:', 'One-time invite link is ready:')}
           </strong>
           {latestInviteQr && (
             <img src={latestInviteQr} alt="Invite QR" style={{ borderRadius: 8, background: '#fff', padding: 4 }} />
@@ -181,7 +199,11 @@ export default function DeviceManager({ brainBase, publicBaseUrl, lang = 'he' }:
           <code style={{ fontSize: '0.75rem', wordBreak: 'break-all', textAlign: 'center' }}>{latestInviteUrl}</code>
           <button type="button" className="btn btn-secondary full" onClick={() => void copyInvite()}>
             {copied ? <Check size={14} /> : <Copy size={14} />}
-            <span>{copied ? (isEs ? '¡Copiado!' : 'הועתק!') : isEs ? 'Copiar enlace' : 'העתק קישור הזמנה'}</span>
+            <span>
+              {copied
+                ? L('הועתק!', '¡Copiado!', 'Copied!')
+                : L('העתק קישור הזמנה', 'Copiar enlace', 'Copy invite link')}
+            </span>
           </button>
         </div>
       )}
@@ -199,13 +221,15 @@ export default function DeviceManager({ brainBase, publicBaseUrl, lang = 'he' }:
                   <strong>
                     {dev.name}{' '}
                     {isCurrent && (
-                      <span className="eyebrow">({isEs ? 'Este dispositivo' : 'מכשיר נוכחי'})</span>
+                      <span className="eyebrow">
+                        ({L('מכשיר נוכחי', 'Este dispositivo', 'This device')})
+                      </span>
                     )}
                   </strong>
                   <span className="muted small" style={{ display: 'block' }}>
                     {isRevoked
-                      ? `${isEs ? 'Revocado' : 'בוטל'} • ${new Date(dev.revoked_at! * 1000).toLocaleString(isEs ? 'es-ES' : 'he-IL')}`
-                      : `${isEs ? 'Activo desde' : 'פעיל מאז'} ${new Date(dev.created_at * 1000).toLocaleDateString(isEs ? 'es-ES' : 'he-IL')}`}
+                      ? `${L('בוטל', 'Revocado', 'Revoked')} • ${new Date(dev.revoked_at! * 1000).toLocaleString(locale)}`
+                      : `${L('פעיל מאז', 'Activo desde', 'Active since')} ${new Date(dev.created_at * 1000).toLocaleDateString(locale)}`}
                   </span>
                 </div>
               </div>
@@ -215,13 +239,13 @@ export default function DeviceManager({ brainBase, publicBaseUrl, lang = 'he' }:
                   className="btn btn-secondary"
                   disabled={busy}
                   onClick={() => void revokeDevice(dev.id)}
-                  title={isEs ? 'Revocar este dispositivo' : 'בטל גישה למכשיר זה'}
+                  title={L('בטל גישה למכשיר זה', 'Revocar este dispositivo', 'Revoke this device')}
                 >
                   <Trash2 size={14} />
-                  <span>{isEs ? 'Revocar' : 'בטל'}</span>
+                  <span>{L('בטל', 'Revocar', 'Revoke')}</span>
                 </button>
               ) : (
-                <span className="pill">{isEs ? 'Revocado' : 'מבוטל'}</span>
+                <span className="pill">{L('מבוטל', 'Revocado', 'Revoked')}</span>
               )}
             </div>
           )
@@ -234,10 +258,8 @@ export default function DeviceManager({ brainBase, publicBaseUrl, lang = 'he' }:
           <ShieldCheck size={15} />
           <span>
             {showLog
-              ? isEs
-                ? 'Ocultar registro de accesos'
-                : 'הסתר יומן כניסות'
-              : `${isEs ? 'Ver registro de accesos' : 'הצג יומן כניסות'} (${data?.login_log.length ?? 0})`}
+              ? L('הסתר יומן כניסות', 'Ocultar registro de accesos', 'Hide login log')
+              : `${L('הצג יומן כניסות', 'Ver registro de accesos', 'Show login log')} (${data?.login_log.length ?? 0})`}
           </span>
         </button>
 
@@ -250,7 +272,7 @@ export default function DeviceManager({ brainBase, publicBaseUrl, lang = 'he' }:
                     {entry.success ? '✅' : '🚫'} {entry.device_name || '—'} ({entry.ip})
                   </strong>
                   <span className="muted small" style={{ display: 'block' }}>
-                    {new Date(entry.ts * 1000).toLocaleString(isEs ? 'es-ES' : 'he-IL')} • {entry.reason}
+                    {new Date(entry.ts * 1000).toLocaleString(locale)} • {entry.reason}
                   </span>
                 </div>
               </div>

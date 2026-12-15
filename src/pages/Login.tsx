@@ -1,8 +1,8 @@
 import { FormEvent, useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { AlertTriangle, KeyRound, Lock, ShieldCheck } from 'lucide-react'
-
-type Lang = 'he' | 'es'
+import { useI18n } from '../lib/i18n'
+import { LANG_STORAGE_KEY, type Lang } from '../lib/i18nEs'
 
 const COPY: Record<Lang, Record<string, string>> = {
   he: {
@@ -44,6 +44,26 @@ const COPY: Record<Lang, Record<string, string>> = {
     invalidInvite: 'El enlace de invitación no es válido o ya se usó',
     remaining: 'Intentos restantes antes del bloqueo temporal',
     genericErr: 'No se pudo iniciar sesión'
+  },
+  en: {
+    title: 'Sign in to Esmeh',
+    subtitle: 'Protected access to cameras, recordings and the home speaker',
+    inviteTitle: 'Activate a new device',
+    inviteSub: 'Choose a personal password for this device (at least 6 characters)',
+    deviceLabel: 'Invited device',
+    passwordLabel: 'Password',
+    passwordPlaceholder: 'Enter your password…',
+    confirmLabel: 'Confirm password',
+    confirmPlaceholder: 'Enter the password again…',
+    remember: 'Remember me on this device (30 days)',
+    submit: 'Sign in',
+    submitInvite: 'Activate device and sign in',
+    loading: 'Checking…',
+    mismatch: 'The passwords do not match',
+    tooShort: 'The password must have at least 6 characters',
+    invalidInvite: 'The invite link is not valid or was already used',
+    remaining: 'Attempts left before a temporary lock',
+    genericErr: 'Sign in failed'
   }
 }
 
@@ -58,11 +78,7 @@ export default function Login() {
   const inviteToken = (params.get('invite') || '').trim()
   const nextPath = safeNextPath(params.get('next'))
 
-  const [lang, setLang] = useState<Lang>(() => {
-    const q = params.get('lang')
-    if (q === 'es' || q === 'he') return q
-    return navigator.language.toLowerCase().startsWith('es') ? 'es' : 'he'
-  })
+  const { lang, dir, setLang } = useI18n()
 
   const [password, setPassword] = useState('')
   const [confirmPw, setConfirmPw] = useState('')
@@ -88,6 +104,20 @@ export default function Login() {
       })
       .catch(() => setInviteBad(true))
   }, [inviteToken])
+
+  // A Yuli device starts in Spanish until someone chooses another language with the button.
+  useEffect(() => {
+    if (!inviteInfo) return
+    if (!/יולי|yuli/i.test(inviteInfo.name)) return
+    const q = params.get('lang')
+    let saved: string | null = null
+    try {
+      saved = localStorage.getItem(LANG_STORAGE_KEY)
+    } catch {
+      // ignore storage errors
+    }
+    if (!q && !saved) setLang('es')
+  }, [inviteInfo, params, setLang])
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault()
@@ -143,7 +173,7 @@ export default function Login() {
       id="main-content"
       tabIndex={-1}
       className="page home-page"
-      dir={lang === 'he' ? 'rtl' : 'ltr'}
+      dir={dir}
     >
       <div className="home-container" style={{ maxWidth: 440 }}>
         <div className="brand-header" style={{ justifyContent: 'space-between' }}>
@@ -153,14 +183,6 @@ export default function Login() {
               <h1 style={{ fontSize: '1.35rem' }}>{inviteToken ? t.inviteTitle : t.title}</h1>
               <p className="muted small">{inviteToken ? t.inviteSub : t.subtitle}</p>
             </div>
-          </div>
-          <div className="seg-control compact" style={{ flexShrink: 0 }}>
-            <button type="button" className={lang === 'he' ? 'active' : ''} onClick={() => setLang('he')}>
-              עברית
-            </button>
-            <button type="button" className={lang === 'es' ? 'active' : ''} onClick={() => setLang('es')}>
-              ES
-            </button>
           </div>
         </div>
 

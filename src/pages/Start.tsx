@@ -8,12 +8,14 @@ import {
   saveBrainUrl
 } from '../lib/brainApi'
 import { DeviceRole, getDeviceRole, saveDeviceRole } from '../lib/deviceRole'
+import { useI18n } from '../lib/i18n'
 
 /**
  * First screen of the installed app: it asks what this device is.
  * The answer is saved, so the next launch goes straight to the tablet or the phone screen.
  */
 export default function Start() {
+  const { t } = useI18n()
   const nav = useNavigate()
   const [params] = useSearchParams()
   const forceChoose = params.get('choose') === '1'
@@ -58,15 +60,15 @@ export default function Start() {
         <div className="brand-header">
           <img src="/pwa-192x192.png" alt="Esmeh" className="brand-logo" />
           <div>
-            <h1>מה המכשיר הזה?</h1>
-            <p className="muted">הבחירה נשמרת — בפתיחה הבאה האפליקציה תיכנס ישר למסך הנכון</p>
+            <h1>{t('מה המכשיר הזה?')}</h1>
+            <p className="muted">{t('הבחירה נשמרת — בפתיחה הבאה האפליקציה תיכנס ישר למסך הנכון')}</p>
           </div>
         </div>
 
         {!isLocalBrainHost && (
           <div className="card">
             <div className="field">
-              <label htmlFor="start-brain-url">כתובת המוח מהמחשב (אסוס — כתובת ה-HTTPS)</label>
+              <label htmlFor="start-brain-url">{t('כתובת המוח מהמחשב (אסוס — כתובת ה-HTTPS)')}</label>
               <input
                 id="start-brain-url"
                 value={brainUrlInput}
@@ -80,8 +82,8 @@ export default function Start() {
 
         <div className="card quick-card">
           <div className="quick-card-info">
-            <span className="eyebrow">בחר את התפקיד של המכשיר</span>
-            <strong>טאבלט בבית או טלפון לצפייה</strong>
+            <span className="eyebrow">{t('בחר את התפקיד של המכשיר')}</span>
+            <strong>{t('טאבלט בבית או טלפון לצפייה')}</strong>
           </div>
 
           <div className="role-grid">
@@ -92,8 +94,8 @@ export default function Start() {
               onClick={() => enter('tablet')}
             >
               <Tablet size={26} aria-hidden="true" />
-              <strong>טאבלט בבית</strong>
-              <span>מצלמה, פלאש ורמקול בפול ווליום</span>
+              <strong>{t('טאבלט בבית')}</strong>
+              <span>{t('מצלמה, פלאש ורמקול בפול ווליום')}</span>
             </button>
             <button
               type="button"
@@ -102,13 +104,13 @@ export default function Start() {
               onClick={() => enter('viewer')}
             >
               <Smartphone size={26} aria-hidden="true" />
-              <strong>טלפון שלי</strong>
-              <span>צפייה במצלמות ודיבור בלייב</span>
+              <strong>{t('טלפון שלי')}</strong>
+              <span>{t('צפייה במצלמות ודיבור בלייב')}</span>
             </button>
           </div>
 
           <button type="button" className="btn btn-secondary full" onClick={() => nav('/?setup=1')}>
-            <span>מסך הבית הרגיל</span>
+            <span>{t('מסך הבית הרגיל')}</span>
             <ArrowLeft size={17} aria-hidden="true" />
           </button>
         </div>

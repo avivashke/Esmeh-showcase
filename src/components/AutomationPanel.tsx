@@ -13,40 +13,47 @@ import {
   Zap
 } from 'lucide-react'
 import { BrainStatus, brainFetch, brainHttpUrl } from '../lib/brainApi'
+import { tri, type Lang } from '../lib/i18nEs'
 
 interface Props {
   brainBase: string
   status: BrainStatus
   pin?: string
-  lang?: 'he' | 'es'
+  lang?: Lang
   onPatchConfig: (patch: Record<string, unknown>) => Promise<void>
   onRefresh?: () => Promise<void>
 }
 
-const SUPPRESS_LABELS: Record<string, { he: string; es: string }> = {
+const SUPPRESS_LABELS: Record<string, Record<Lang, string>> = {
   'auto-disabled': {
     he: 'האוטומציה כבויה — הדלק את המתג הראשי כדי שהקלטות יושמעו אוטומטית.',
-    es: 'La automatización está apagada — actívala para reproducir grabaciones automáticamente.'
+    es: 'La automatización está apagada — actívala para reproducir grabaciones automáticamente.',
+    en: 'Automation is off — turn on the main switch so recordings play automatically.'
   },
   'entry-off': {
     he: 'מצב ההשמעה מוגדר כ״כבוי״ — בחר ״פעם אחת״, ״כמה ברצף״ או ״לופ עד שיוצא״.',
-    es: 'El modo de reproducción está apagado — elige una vez, varias seguidas o bucle.'
+    es: 'El modo de reproducción está apagado — elige una vez, varias seguidas o bucle.',
+    en: 'Playback mode is off — choose once, a few in a row or loop.'
   },
   'human-present': {
     he: 'זוהה אדם בחדר ולכן ההשמעה האוטומטית מושהית כרגע (אפשר לבטל למטה לצורך בדיקה).',
-    es: 'Hay una persona en la habitación; el audio automático está en pausa.'
+    es: 'Hay una persona en la habitación; el audio automático está en pausa.',
+    en: 'A person is in the room, so automatic playback is paused.'
   },
   'talk-back-active': {
     he: 'דיבור ישיר פעיל כרגע — ההשמעה האוטומטית מושהית.',
-    es: 'Habla en vivo activa — audio automático en pausa.'
+    es: 'Habla en vivo activa — audio automático en pausa.',
+    en: 'Live talk is active — automatic playback is paused.'
   },
   'no-enabled-recordings': {
     he: 'אין אף הקלטה מסומנת כפעילה (V) — סמן לפחות הקלטה אחת.',
-    es: 'No hay ninguna grabación activada — marca al menos una.'
+    es: 'No hay ninguna grabación activada — marca al menos una.',
+    en: 'No recording is enabled — mark at least one recording.'
   },
   'tablet-disconnected': {
     he: 'הטאבלט לא מחובר למוח כרגע — פתח את מסך הטאבלט ולחץ ״הפעל טאבלט״ כדי שיישמע קול.',
-    es: 'El tablet no está conectado — abre la pantalla del tablet y pulsa Iniciar.'
+    es: 'El tablet no está conectado — abre la pantalla del tablet y pulsa Iniciar.',
+    en: 'The tablet is not connected — open the tablet screen and tap Start tablet so sound can play.'
   }
 }
 
@@ -58,7 +65,8 @@ export default function AutomationPanel({
   onPatchConfig,
   onRefresh
 }: Props) {
-  const isEs = lang === 'es'
+  const L = (he: string, es: string, en: string) => tri(lang, he, es, en)
+  const locale = lang === 'es' ? 'es-ES' : lang === 'en' ? 'en-US' : 'he-IL'
   const cfg = status.config
   const ai = status.ai
   const profile = status.boyka_profile
@@ -71,12 +79,20 @@ export default function AutomationPanel({
     window.setTimeout(() => setFeedback(null), 5000)
   }
 
+  const patch = async (p: Record<string, unknown>) => {
+    try {
+      await onPatchConfig(p)
+    } catch (err) {
+      showMsg(false, err instanceof Error ? err.message : String(err))
+    }
+  }
+
   const runTestMode = async () => {
     setBusy(true)
     try {
       if (ai.test_active) {
         await brainFetch(brainBase, '/api/brain/deterrent/stop', { method: 'POST' }, pin)
-        showMsg(true, isEs ? 'Prueba detenida.' : 'הניסיון נעצר.')
+        showMsg(true, L('הניסיון נעצר.', 'Prueba detenida.', 'Test stopped.'))
         return
       }
       const res = await brainFetch<{ ok: boolean; sent_to_tablet?: boolean; mode?: string }>(
@@ -88,12 +104,16 @@ export default function AutomationPanel({
       showMsg(
         Boolean(res.sent_to_tablet),
         res.sent_to_tablet
-          ? isEs
-            ? 'Prueba enviada al tablet (en bucle se detiene sola tras 10s).'
-            : 'הניסיון נשלח לטאבלט! (במצב לופ נעצר אוטומטית אחרי 10 שניות).'
-          : isEs
-            ? 'El tablet no está conectado: conecta el tablet para oír el sonido.'
-            : 'הטאבלט לא מחובר כרגע — חבר את הטאבלט כדי לשמוע.'
+          ? L(
+              'הניסיון נשלח לטאבלט! (במצב לופ נעצר אוטומטית אחרי 10 שניות).',
+              'Prueba enviada al tablet (en bucle se detiene sola tras 10s).',
+              'Test sent to the tablet (in loop mode it stops automatically after 10 seconds).'
+            )
+          : L(
+              'הטאבלט לא מחובר כרגע — חבר את הטאבלט כדי לשמוע.',
+              'El tablet no está conectado: conecta el tablet para oír el sonido.',
+              'The tablet is not connected: connect the tablet to hear the sound.'
+            )
       )
     } catch (err) {
       showMsg(false, err instanceof Error ? err.message : String(err))
@@ -113,20 +133,24 @@ export default function AutomationPanel({
         detail?: string
       }>(brainBase, '/api/brain/deterrent/simulate-zone-entry', { method: 'POST' }, pin)
       if (!res.ok) {
-        showMsg(false, res.detail || (isEs ? 'No se activó la regla.' : 'האוטומציה לא הופעלה.'))
+        showMsg(false, res.detail || L('האוטומציה לא הופעלה.', 'No se activó la regla.', 'The automation did not trigger.'))
       } else if (!res.sent_to_tablet) {
         showMsg(
           false,
-          isEs
-            ? `Regla activada (${res.recording?.name || ''}), pero el tablet no está conectado.`
-            : `הטריגר האוטומטי עבד (${res.recording?.name || ''}), אבל הטאבלט לא מחובר לרמקול כרגע.`
+          L(
+            `הטריגר האוטומטי עבד (${res.recording?.name || ''}), אבל הטאבלט לא מחובר לרמקול כרגע.`,
+            `Regla activada (${res.recording?.name || ''}), pero el tablet no está conectado.`,
+            `The trigger worked (${res.recording?.name || ''}), but the tablet is not connected to the speaker right now.`
+          )
         )
       } else {
         showMsg(
           true,
-          isEs
-            ? `¡Éxito! Zona verde activada → reproduciendo "${res.recording?.name || ''}" en el tablet.`
-            : `עובד! סימולציית כניסה לאזור הירוק הפעילה אוטומטית את ״${res.recording?.name || ''}״ בטאבלט!`
+          L(
+            `עובד! סימולציית כניסה לאזור הירוק הפעילה אוטומטית את ״${res.recording?.name || ''}״ בטאבלט!`,
+            `¡Éxito! Zona verde activada → reproduciendo "${res.recording?.name || ''}" en el tablet.`,
+            `It works! Green zone simulation automatically played "${res.recording?.name || ''}" on the tablet!`
+          )
         )
       }
     } catch (err) {
@@ -155,9 +179,11 @@ export default function AutomationPanel({
       }
       showMsg(
         true,
-        isEs
-          ? `${uploaded} foto(s) de Boyka añadidas al perfil visual.`
-          : `נוספו ${uploaded} תמונות של בויקה לפרופיל הזיהוי! הזיהוי עודכן מיידית.`
+        L(
+          `נוספו ${uploaded} תמונות של בויקה לפרופיל הזיהוי! הזיהוי עודכן מיידית.`,
+          `${uploaded} foto(s) de Boyka añadidas al perfil visual.`,
+          `${uploaded} Boyka photo(s) added to the visual profile. Detection updated immediately.`
+        )
       )
       if (onRefresh) void onRefresh()
     } catch (err) {
@@ -173,9 +199,11 @@ export default function AutomationPanel({
       await brainFetch(brainBase, '/api/brain/boyka-profile/capture-live', { method: 'POST' }, pin)
       showMsg(
         true,
-        isEs
-          ? 'Foto en vivo guardada para mejorar la detección de Boyka.'
-          : 'הפריים הנוכחי נשמר כתמונת אימון לבויקה!'
+        L(
+          'הפריים הנוכחי נשמר כתמונת אימון לבויקה!',
+          'Foto en vivo guardada para mejorar la detección de Boyka.',
+          'Current frame saved as a training photo for Boyka!'
+        )
       )
       if (onRefresh) void onRefresh()
     } catch (err) {
@@ -196,21 +224,23 @@ export default function AutomationPanel({
   }
 
   const suppressedKey = ai.suppressed_reason || ''
-  const suppressedMsg = suppressedKey ? SUPPRESS_LABELS[suppressedKey]?.[isEs ? 'es' : 'he'] : ''
+  const suppressedMsg = suppressedKey ? SUPPRESS_LABELS[suppressedKey]?.[lang] : ''
   const playbackErr = status.cameras.tablet.playback_error
 
   const fsmLabel =
     ai.state === 'ACTIVE'
-      ? isEs
-        ? '🚨 Activo — reproduciendo en el tablet'
-        : '🚨 פעיל — משמיע עכשיו בטאבלט!'
+      ? L('🚨 פעיל — משמיע עכשיו בטאבלט!', '🚨 Activo — reproduciendo en el tablet', '🚨 Active — playing on the tablet now!')
       : ai.state === 'CONFIRMING'
-        ? isEs
-          ? '⏳ Confirmando entrada en la zona verde…'
-          : '⏳ מזהה כניסה לאזור הירוק (מאשר)…'
-        : isEs
-          ? '✅ En guardia — esperando entrada en zona verde'
-          : '✅ בהמתנה — סורק כניסה לאזור הירוק'
+        ? L(
+            '⏳ מזהה כניסה לאזור הירוק (מאשר)…',
+            '⏳ Confirmando entrada en la zona verde…',
+            '⏳ Confirming entry into the green zone…'
+          )
+        : L(
+            '✅ בהמתנה — סורק כניסה לאזור הירוק',
+            '✅ En guardia — esperando entrada en zona verde',
+            '✅ Standing by — scanning for entry into the green zone'
+          )
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
@@ -219,7 +249,11 @@ export default function AutomationPanel({
         <div>
           <h3 style={{ margin: 0 }}>
             <Zap size={16} style={{ verticalAlign: 'middle', marginInlineEnd: 6 }} />
-            {isEs ? 'Automatización de voz y detección de Boyka' : 'הגדרות אוטומציה: השמעה אוטומטית בכניסה לאזור הירוק'}
+            {L(
+              'הגדרות אוטומציה: השמעה אוטומטית בכניסה לאזור הירוק',
+              'Automatización de voz y detección de Boyka',
+              'Voice automation and Boyka detection'
+            )}
           </h3>
           <span className="muted small">
             {fsmLabel} • AI: <strong>{status.ai_engine}</strong>
@@ -228,17 +262,13 @@ export default function AutomationPanel({
         <button
           type="button"
           className={`btn ${cfg.auto_deterrent_enabled ? 'btn-accent' : 'btn-secondary'}`}
-          onClick={() => void onPatchConfig({ auto_deterrent_enabled: !cfg.auto_deterrent_enabled })}
+          onClick={() => void patch({ auto_deterrent_enabled: !cfg.auto_deterrent_enabled })}
         >
           {cfg.auto_deterrent_enabled ? <Shield size={16} /> : <ShieldOff size={16} />}
           <span>
             {cfg.auto_deterrent_enabled
-              ? isEs
-                ? 'Automatización: ACTIVA'
-                : 'אוטומציה: פעילה'
-              : isEs
-                ? 'Automatización: APAGADA'
-                : 'אוטומציה: כבויה'}
+              ? L('אוטומציה: פעילה', 'Automatización: ACTIVA', 'Automation: ACTIVE')
+              : L('אוטומציה: כבויה', 'Automatización: APAGADA', 'Automation: OFF')}
           </span>
         </button>
       </div>
@@ -255,7 +285,7 @@ export default function AutomationPanel({
         <div className="error-box">
           <AlertTriangle size={16} />
           <span>
-            {isEs ? 'Error de audio en el tablet: ' : 'שגיאת שמע בטאבלט: '}
+            {L('שגיאת שמע בטאבלט: ', 'Error de audio en el tablet: ', 'Audio error on the tablet: ')}
             {playbackErr}
           </span>
         </div>
@@ -265,8 +295,8 @@ export default function AutomationPanel({
         <div className="pill pill-ok" style={{ alignSelf: 'flex-start' }}>
           <CheckCircle2 size={14} />
           <span>
-            {isEs ? 'Última activación automática: ' : 'הפעלה אוטומטית אחרונה: '}
-            {ai.last_auto_trigger_name} ({new Date(ai.last_auto_trigger_at * 1000).toLocaleTimeString(isEs ? 'es-ES' : 'he-IL')})
+            {L('הפעלה אוטומטית אחרונה: ', 'Última activación automática: ', 'Last automatic trigger: ')}
+            {ai.last_auto_trigger_name} ({new Date(ai.last_auto_trigger_at * 1000).toLocaleTimeString(locale)})
           </span>
         </div>
       ) : null}
@@ -280,44 +310,44 @@ export default function AutomationPanel({
 
       {/* Rule 1: WHEN does it trigger? */}
       <div className="field">
-        <label>{isEs ? '1. ¿Cuándo se activa la grabación?' : '1. מתי ההקלטה תופעל אוטומטית?'}</label>
+        <label>{L('1. מתי ההקלטה תופעל אוטומטית?', '1. ¿Cuándo se activa la grabación?', '1. When does the recording trigger automatically?')}</label>
         <div className="mode-buttons">
           <button
             type="button"
             className={cfg.deterrent_trigger === 'sofa' ? 'active' : ''}
-            onClick={() => void onPatchConfig({ deterrent_trigger: 'sofa' })}
+            onClick={() => void patch({ deterrent_trigger: 'sofa' })}
           >
-            {isEs ? '🟢 Al entrar en la zona verde (sofás)' : '🟢 שבויקה נכנס לאזור הירוק (ספות)'}
+            {L('🟢 שבויקה נכנס לאזור הירוק (ספות)', '🟢 Al entrar en la zona verde (sofás)', '🟢 When Boyka enters the green zone (sofas)')}
           </button>
           <button
             type="button"
             className={cfg.deterrent_trigger === 'frame' ? 'active' : ''}
-            onClick={() => void onPatchConfig({ deterrent_trigger: 'frame' })}
+            onClick={() => void patch({ deterrent_trigger: 'frame' })}
           >
-            {isEs ? '📷 En cualquier parte de la imagen' : '📷 בכל מקום בפריים'}
+            {L('📷 בכל מקום בפריים', '📷 En cualquier parte de la imagen', '📷 Anywhere in the frame')}
           </button>
         </div>
       </div>
 
       {/* Rule 2: HOW does it play? */}
       <div className="field">
-        <label>{isEs ? '2. ¿Cómo se reproduce al detectarlo?' : '2. איך יושמע כשבויקה נכנס לטווח?'}</label>
+        <label>{L('2. איך יושמע כשבויקה נכנס לטווח?', '2. ¿Cómo se reproduce al detectarlo?', '2. How does it play when Boyka enters the zone?')}</label>
         <div className="mode-buttons">
           {(
             [
-              ['once', 'פעם אחת', 'Una vez'],
-              ['sequence', 'כמה ברצף', 'Varias seguidas'],
-              ['loop', 'לופ עד שיוצא', 'Bucle hasta que sale'],
-              ['off', 'כבוי', 'Apagado']
+              ['once', 'פעם אחת', 'Una vez', 'Once'],
+              ['sequence', 'כמה ברצף', 'Varias seguidas', 'A few in a row'],
+              ['loop', 'לופ עד שיוצא', 'Bucle hasta que sale', 'Loop until they leave'],
+              ['off', 'כבוי', 'Apagado', 'Off']
             ] as const
-          ).map(([val, he, es]) => (
+          ).map(([val, he, es, en]) => (
             <button
               key={val}
               type="button"
               className={cfg.entry_mode === val ? 'active' : ''}
-              onClick={() => void onPatchConfig({ entry_mode: val })}
+              onClick={() => void patch({ entry_mode: val })}
             >
-              {isEs ? es : he}
+              {L(he, es, en)}
             </button>
           ))}
         </div>
@@ -327,16 +357,16 @@ export default function AutomationPanel({
       {cfg.entry_mode !== 'off' && (
         <>
           <div className="field">
-            <label>{isEs ? '3. ¿Qué grabación suena primero?' : '3. איזו הקלטה תושמע ראשונה?'}</label>
+            <label>{L('3. איזו הקלטה תושמע ראשונה?', '3. ¿Qué grabación suena primero?', '3. Which recording plays first?')}</label>
             <select
               className="cfg-select"
               value={cfg.entry_clip_id || ''}
-              onChange={(e) => void onPatchConfig({ entry_clip_id: e.target.value })}
+              onChange={(e) => void patch({ entry_clip_id: e.target.value })}
             >
-              <option value="">{isEs ? 'Según el orden de la lista' : 'לפי הסדר ברשימה'}</option>
+              <option value="">{L('לפי הסדר ברשימה', 'Según el orden de la lista', 'In list order')}</option>
               {cfg.recordings.map((r) => (
                 <option key={r.id} value={r.id}>
-                  {r.name} {!r.enabled ? (isEs ? '(desactivada)' : '(כבויה — תופעל בבחירה)') : ''}
+                  {r.name} {!r.enabled ? L('(כבויה — תופעל בבחירה)', '(desactivada)', '(disabled — turns on when chosen)') : ''}
                 </option>
               ))}
             </select>
@@ -345,7 +375,7 @@ export default function AutomationPanel({
           {cfg.entry_mode === 'sequence' && (
             <div className="field">
               <label>
-                {isEs ? '¿Cuántas grabaciones seguidas?' : 'כמה הקלטות יושמעו ברצף?'}: {cfg.entry_sequence_len}
+                {L('כמה הקלטות יושמעו ברצף?', '¿Cuántas grabaciones seguidas?', 'How many recordings play in a row?')}: {cfg.entry_sequence_len}
               </label>
               <input
                 type="range"
@@ -353,7 +383,7 @@ export default function AutomationPanel({
                 max={Math.max(1, cfg.recordings.length)}
                 step={1}
                 value={cfg.entry_sequence_len}
-                onChange={(e) => void onPatchConfig({ entry_sequence_len: Number(e.target.value) })}
+                onChange={(e) => void patch({ entry_sequence_len: Number(e.target.value) })}
               />
             </div>
           )}
@@ -369,7 +399,11 @@ export default function AutomationPanel({
           onClick={() => void runTestMode()}
         >
           {ai.test_active ? <Square size={15} /> : <Play size={15} />}
-          <span>{ai.test_active ? (isEs ? 'Parar prueba' : 'עצור ניסיון') : isEs ? 'Probar ahora' : 'נסה עכשיו'}</span>
+          <span>
+            {ai.test_active
+              ? L('עצור ניסיון', 'Parar prueba', 'Stop test')
+              : L('נסה עכשיו', 'Probar ahora', 'Try now')}
+          </span>
         </button>
 
         <button
@@ -379,13 +413,19 @@ export default function AutomationPanel({
           onClick={() => void simulateGreenZone()}
         >
           <Zap size={15} />
-          <span>{isEs ? 'Simular entrada en zona verde' : 'בדוק טריגר אזור ירוק (אוטומציה מלאה)'}</span>
+          <span>
+            {L(
+              'בדוק טריגר אזור ירוק (אוטומציה מלאה)',
+              'Simular entrada en zona verde',
+              'Test green zone trigger (full automation)'
+            )}
+          </span>
         </button>
 
         {(ai.is_playing || ai.state === 'ACTIVE') && (
           <button type="button" className="btn btn-danger" onClick={() => void stopNow()}>
             <Square size={15} />
-            <span>{isEs ? 'Parar sonido' : 'עצור השמעה'}</span>
+            <span>{L('עצור השמעה', 'Parar sonido', 'Stop playback')}</span>
           </button>
         )}
       </div>
@@ -393,8 +433,12 @@ export default function AutomationPanel({
       {/* Timing & Volume Sliders */}
       <div className="field" style={{ borderTop: '1px solid var(--card-border)', paddingTop: 12 }}>
         <label>
-          {isEs ? 'Tiempo de confirmación al entrar' : 'זמן אישור לפני השמעה (מהיר יותר = מגיב מיד)'}:{' '}
-          {cfg.enter_confirm_sec} {isEs ? 's' : 'שניות'}
+          {L(
+            'זמן אישור לפני השמעה (מהיר יותר = מגיב מיד)',
+            'Tiempo de confirmación al entrar',
+            'Confirmation time before playback (faster = reacts sooner)'
+          )}
+          : {cfg.enter_confirm_sec} {L('שניות', 's', 's')}
         </label>
         <input
           type="range"
@@ -402,12 +446,16 @@ export default function AutomationPanel({
           max={3.0}
           step={0.2}
           value={cfg.enter_confirm_sec}
-          onChange={(e) => void onPatchConfig({ enter_confirm_sec: Number(e.target.value) })}
+          onChange={(e) => void patch({ enter_confirm_sec: Number(e.target.value) })}
         />
 
         <label style={{ marginTop: 6 }}>
-          {isEs ? 'Espera antes de parar al bajar' : 'זמן שקט אחרי ירידה מהספה עד עצירה'}: {cfg.exit_confirm_sec}{' '}
-          {isEs ? 's' : 'שניות'}
+          {L(
+            'זמן שקט אחרי ירידה מהספה עד עצירה',
+            'Espera antes de parar al bajar',
+            'Quiet time after leaving the sofa before stopping'
+          )}
+          : {cfg.exit_confirm_sec} {L('שניות', 's', 's')}
         </label>
         <input
           type="range"
@@ -415,12 +463,12 @@ export default function AutomationPanel({
           max={8.0}
           step={0.5}
           value={cfg.exit_confirm_sec}
-          onChange={(e) => void onPatchConfig({ exit_confirm_sec: Number(e.target.value) })}
+          onChange={(e) => void patch({ exit_confirm_sec: Number(e.target.value) })}
         />
 
         <label style={{ marginTop: 6 }}>
-          {isEs ? 'Pausa entre grabaciones' : 'השהייה בין הקלטה להקלטה'}: {cfg.recording_gap_sec}{' '}
-          {isEs ? 's' : 'שניות'}
+          {L('השהייה בין הקלטה להקלטה', 'Pausa entre grabaciones', 'Pause between recordings')}: {cfg.recording_gap_sec}{' '}
+          {L('שניות', 's', 's')}
         </label>
         <input
           type="range"
@@ -428,11 +476,11 @@ export default function AutomationPanel({
           max={8.0}
           step={0.5}
           value={cfg.recording_gap_sec}
-          onChange={(e) => void onPatchConfig({ recording_gap_sec: Number(e.target.value) })}
+          onChange={(e) => void patch({ recording_gap_sec: Number(e.target.value) })}
         />
 
         <label style={{ marginTop: 6 }}>
-          {isEs ? 'Volumen del altavoz del tablet' : 'הגברת ווליום רמקול טאבלט'}:{' '}
+          {L('הגברת ווליום רמקול טאבלט', 'Volumen del altavoz del tablet', 'Tablet speaker volume boost')}:{' '}
           {Math.round(cfg.tablet_volume_boost * 100)}%
         </label>
         <input
@@ -441,27 +489,74 @@ export default function AutomationPanel({
           max={3}
           step={0.1}
           value={cfg.tablet_volume_boost}
-          onChange={(e) => void onPatchConfig({ tablet_volume_boost: Number(e.target.value) })}
+          onChange={(e) => void patch({ tablet_volume_boost: Number(e.target.value) })}
         />
+      </div>
+
+      {/* Room audio alarm from the tablet microphone */}
+      <div className="field" style={{ borderTop: '1px solid var(--card-border)', paddingTop: 12 }}>
+        <label>
+          {L(
+            'התראת בכי או רעש חזק מהמיקרופון של הטאבלט',
+            'Alerta de llanto o ruido fuerte (micrófono del tablet)',
+            'Crying or loud noise alert from the tablet microphone'
+          )}
+        </label>
+        <label className="checkbox-row">
+          <input
+            type="checkbox"
+            checked={cfg.audio_alert_enabled !== false}
+            onChange={(e) => void patch({ audio_alert_enabled: e.target.checked })}
+          />
+          <span>
+            {L(
+              'שלח התראה לטלפונים כשנשמע בכי או רעש חזק',
+              'Avisar en el móvil cuando se oye llanto o un ruido fuerte',
+              'Send an alert to phones when crying or loud noise is heard'
+            )}
+          </span>
+        </label>
+        {cfg.audio_alert_enabled !== false && (
+          <div className="mode-buttons">
+            {(
+              [
+                ['low', 'רגישות נמוכה', 'Baja', 'Low'],
+                ['medium', 'רגישות בינונית', 'Media', 'Medium'],
+                ['high', 'רגישות גבוהה', 'Alta', 'High']
+              ] as const
+            ).map(([val, he, es, en]) => (
+              <button
+                key={val}
+                type="button"
+                className={(cfg.audio_alert_sensitivity || 'medium') === val ? 'active' : ''}
+                onClick={() => void patch({ audio_alert_sensitivity: val })}
+              >
+                {L(he, es, en)}
+              </button>
+            ))}
+          </div>
+        )}
       </div>
 
       {/* Boyka Detection Tuning + Visual Profile Photo Training */}
       <div className="field" style={{ borderTop: '1px solid var(--card-border)', paddingTop: 12 }}>
         <label>
           <Sparkles size={15} style={{ verticalAlign: 'middle', marginInlineEnd: 5 }} />
-          {isEs ? 'Mejora de detección de Boyka (Whippet)' : 'מנגנון זיהוי משופר לבויקה (וויפט מנומר)'}
+          {L('מנגנון זיהוי משופר לבויקה (וויפט מנומר)', 'Mejora de detección de Boyka (Whippet)', 'Improved Boyka detection (brindle whippet)')}
         </label>
 
         <label className="checkbox-row">
           <input
             type="checkbox"
             checked={cfg.boyka_visual_boost !== false}
-            onChange={(e) => void onPatchConfig({ boyka_visual_boost: e.target.checked })}
+            onChange={(e) => void patch({ boyka_visual_boost: e.target.checked })}
           />
           <span>
-            {isEs
-              ? 'Perfil visual calibrado de Boyka + zoom automático en la zona verde'
-              : 'פרופיל חזותי מכויל לבויקה (פרווה לבנה-מנומרת) + זום אוטומטי על האזור הירוק'}
+            {L(
+              'פרופיל חזותי מכויל לבויקה (פרווה לבנה-מנומרת) + זום אוטומטי על האזור הירוק',
+              'Perfil visual calibrado de Boyka + zoom automático en la zona verde',
+              'Calibrated visual profile for Boyka + automatic zoom on the green zone'
+            )}
           </span>
         </label>
 
@@ -469,12 +564,14 @@ export default function AutomationPanel({
           <input
             type="checkbox"
             checked={cfg.include_cat_class}
-            onChange={(e) => void onPatchConfig({ include_cat_class: e.target.checked })}
+            onChange={(e) => void patch({ include_cat_class: e.target.checked })}
           />
           <span>
-            {isEs
-              ? 'Modo Whippet acurrucado / atigrado (evita falsos negativos)'
-              : 'מצב וויפט מכורבל/מנומר (מזהה גם כשבויקה מתכדרר או מצולם מהצד)'}
+            {L(
+              'מצב וויפט מכורבל/מנומר (מזהה גם כשבויקה מתכדרר או מצולם מהצד)',
+              'Modo Whippet acurrucado / atigrado (evita falsos negativos)',
+              'Curled / brindle whippet mode (also detects Boyka curled up or from the side)'
+            )}
           </span>
         </label>
 
@@ -482,18 +579,24 @@ export default function AutomationPanel({
           <input
             type="checkbox"
             checked={cfg.ignore_when_human_present}
-            onChange={(e) => void onPatchConfig({ ignore_when_human_present: e.target.checked })}
+            onChange={(e) => void patch({ ignore_when_human_present: e.target.checked })}
           />
           <span>
-            {isEs
-              ? 'Pausar automatización cuando Aviv o Yuli están en la habitación'
-              : 'השהה אוטומציה כשיש אדם בחדר (כבה זמנית אם אתה עומד ליד בויקה בזמן בדיקה!)'}
+            {L(
+              'השהה אוטומציה כשיש אדם בחדר (כבה זמנית אם אתה עומד ליד בויקה בזמן בדיקה!)',
+              'Pausar automatización cuando Aviv o Yuli están en la habitación',
+              'Pause automation when a person is in the room'
+            )}
           </span>
         </label>
 
         <label style={{ marginTop: 6 }}>
-          {isEs ? 'Umbral de confianza IA (menor = más sensible)' : 'סף ביטחון AI (נמוך יותר = מזהה את בויקה בקלות יותר)'}:{' '}
-          {Math.round(cfg.confidence_threshold * 100)}%
+          {L(
+            'סף ביטחון AI (נמוך יותר = מזהה את בויקה בקלות יותר)',
+            'Umbral de confianza IA (menor = más sensible)',
+            'AI confidence threshold (lower = detects Boyka more easily)'
+          )}
+          : {Math.round(cfg.confidence_threshold * 100)}%
         </label>
         <input
           type="range"
@@ -501,7 +604,7 @@ export default function AutomationPanel({
           max={0.65}
           step={0.02}
           value={cfg.confidence_threshold}
-          onChange={(e) => void onPatchConfig({ confidence_threshold: Number(e.target.value) })}
+          onChange={(e) => void patch({ confidence_threshold: Number(e.target.value) })}
         />
 
         {/* Reference Photos Gallery for Boyka */}
@@ -509,15 +612,23 @@ export default function AutomationPanel({
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 6 }}>
             <strong style={{ fontSize: '0.86rem' }}>
               🐾{' '}
-              {isEs
-                ? `Perfil de Boyka activo (${profile?.custom_photos_count ?? 0} fotos añadidas + calibración base)`
-                : `פרופיל בויקה מכויל (כיול בסיס מתמונות בויקה + ${profile?.custom_photos_count ?? 0} תמונות נוספות)`}
+              {L(
+                `פרופיל בויקה מכויל (כיול בסיס מתמונות בויקה + ${profile?.custom_photos_count ?? 0} תמונות נוספות)`,
+                `Perfil de Boyka activo (${profile?.custom_photos_count ?? 0} fotos añadidas + calibración base)`,
+                `Boyka profile active (${profile?.custom_photos_count ?? 0} added photos + base calibration)`
+              )}
             </strong>
           </div>
           <div className="zone-actions">
             <label className="btn btn-accent" style={{ cursor: 'pointer' }}>
               <Upload size={14} />
-              <span>{isEs ? 'Subir fotos de Boyka (Google Photos / galería)' : 'העלה תמונות של בויקה (מגוגל פוטוס / גלריה)'}</span>
+              <span>
+                {L(
+                  'העלה תמונות של בויקה (מגוגל פוטוס / גלריה)',
+                  'Subir fotos de Boyka (Google Photos / galería)',
+                  'Upload Boyka photos (Google Photos / gallery)'
+                )}
+              </span>
               <input
                 type="file"
                 accept="image/*,.heic,.heif"
@@ -537,7 +648,7 @@ export default function AutomationPanel({
               onClick={() => void captureLiveBoyka()}
             >
               <Camera size={14} />
-              <span>{isEs ? 'Guardar foto actual de la cámara' : 'שמור פריים חי כאימון'}</span>
+              <span>{L('שמור פריים חי כאימון', 'Guardar foto actual de la cámara', 'Save live frame as training')}</span>
             </button>
           </div>
 
@@ -567,7 +678,7 @@ export default function AutomationPanel({
                   <button
                     type="button"
                     onClick={() => void deleteBoykaPhoto(ph.filename)}
-                    title={isEs ? 'Eliminar foto' : 'מחק תמונה'}
+                    title={L('מחק תמונה', 'Eliminar foto', 'Delete photo')}
                     style={{
                       position: 'absolute',
                       top: 2,

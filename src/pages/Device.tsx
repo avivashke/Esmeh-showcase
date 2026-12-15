@@ -21,6 +21,7 @@ import {
 import QrModal from '../components/QrModal'
 import { DistressDetector, DistressEvent } from '../lib/audioAnalysis'
 import { sendNtfyPush, showBrowserNotification } from '../lib/notify'
+import { useI18n } from '../lib/i18n'
 import {
   DeviceTelemetry,
   DogAlert,
@@ -90,6 +91,7 @@ async function acquireTabletStream(
 export default function Device() {
   const [params] = useSearchParams()
   const nav = useNavigate()
+  const { t, locale } = useI18n()
   const saved = loadSettings()
   const locParams = readRoomParamsFromLocation(params)
 
@@ -325,7 +327,7 @@ export default function Device() {
         saveSettings({ facingMode: nextFacing, quality: nextQuality })
         window.setTimeout(broadcastTelemetry, 200)
       } catch (err) {
-        setErrorMsg(`שגיאה בהחלפת מצלמה: ${err instanceof Error ? err.message : String(err)}`)
+        setErrorMsg(`${t('שגיאה בהחלפת מצלמה:')} ${err instanceof Error ? err.message : String(err)}`)
       }
     },
     [broadcastTelemetry]
@@ -624,8 +626,8 @@ export default function Device() {
     if (!ntfyTopic) return
     await sendNtfyPush({
       ntfyTopic,
-      title: 'Esmeh — בדיקת התראה',
-      message: 'ההתראות מהטאבלט בבית עובדות מעולה! 🐾',
+      title: t('Esmeh — בדיקת התראה'),
+      message: t('ההתראות מהטאבלט בבית עובדות מעולה! 🐾'),
       kind: 'bark'
     })
   }
@@ -641,7 +643,7 @@ export default function Device() {
           className="dim-overlay"
           role="button"
           tabIndex={0}
-          aria-label="מסך כהה פעיל — לחץ להארת המסך"
+          aria-label={t('מסך כהה פעיל — לחץ להארת המסך')}
           onClick={() => setDimmed(false)}
           onKeyDown={(e) => {
             if (e.key === 'Enter' || e.key === ' ' || e.key === 'Escape') {
@@ -654,27 +656,27 @@ export default function Device() {
             <div className="dim-clock">{clock}</div>
             <div className="dim-status" role="status" aria-live="polite">
               <span className="pulse-dot" />
-              <span>Esmeh מנטר ברקע • {viewers} צופים מחוברים</span>
+              <span>{t('Esmeh מנטר ברקע •')} {viewers} {t('צופים מחוברים')}</span>
             </div>
             {talkingPeer && (
               <div className="dim-talking">
                 <Volume2 size={22} aria-hidden="true" />
-                <span>הבעלים מדבר עכשיו…</span>
+                <span>{t('הבעלים מדבר עכשיו…')}</span>
               </div>
             )}
-            <p className="dim-hint">גע בכל מקום במסך או לחץ Enter להארה</p>
+            <p className="dim-hint">{t('גע בכל מקום במסך או לחץ Enter להארה')}</p>
           </div>
         </div>
       )}
 
       <header className="topbar">
         <div className="topbar-right">
-          <button type="button" className="icon-btn ghost" onClick={() => nav('/?setup=1')} aria-label="חזרה למסך ראשי" title="מסך ראשי">
+          <button type="button" className="icon-btn ghost" onClick={() => nav('/?setup=1')} aria-label={t('חזרה למסך ראשי')} title={t('מסך ראשי')}>
             <HomeIcon size={18} aria-hidden="true" />
           </button>
           <div>
-            <h1>מצב טאבלט</h1>
-            <span className="subline">חדר: {room}</span>
+            <h1>{t('מצב טאבלט')}</h1>
+            <span className="subline">{t('חדר:')} {room}</span>
           </div>
         </div>
         <div className="topbar-left">
@@ -684,20 +686,20 @@ export default function Device() {
               <span>{battery.level}%</span>
             </span>
           )}
-          <span className={`pill ${viewers > 0 ? 'pill-ok' : ''}`} aria-label={`${viewers} צופים מחוברים`}>
+          <span className={`pill ${viewers > 0 ? 'pill-ok' : ''}`} aria-label={`${viewers} ${t('צופים מחוברים')}`}>
             <Eye size={14} aria-hidden="true" />
             <span>{viewers}</span>
           </span>
-          <button type="button" className="icon-btn" onClick={() => setShowQr(true)} aria-label="חבר טלפון ב-QR" title="חבר טלפון ב-QR">
+          <button type="button" className="icon-btn" onClick={() => setShowQr(true)} aria-label={t('חבר טלפון ב-QR')} title={t('חבר טלפון ב-QR')}>
             <QrCode size={18} aria-hidden="true" />
           </button>
           <button
             type="button"
             className={`icon-btn ${showSettings ? 'active' : ''}`}
             onClick={() => setShowSettings((s) => !s)}
-            aria-label="פתח הגדרות טאבלט"
+            aria-label={t('פתח הגדרות טאבלט')}
             aria-expanded={showSettings}
-            title="הגדרות"
+            title={t('הגדרות')}
           >
             <Settings size={18} aria-hidden="true" />
           </button>
@@ -709,9 +711,9 @@ export default function Device() {
           <div className="start-icon">
             <Camera size={38} aria-hidden="true" />
           </div>
-          <h2>הפעלת עמדת הניטור בטאבלט</h2>
+          <h2>{t('הפעלת עמדת הניטור בטאבלט')}</h2>
           <p className="muted">
-            לחיצה אחת תפעיל את המצלמה, המיקרופון, הרמקול לדיבור מרחוק, ותמנע מהמסך להיכבות.
+            {t('לחיצה אחת תפעיל את המצלמה, המיקרופון, הרמקול לדיבור מרחוק, ותמנע מהמסך להיכבות.')}
           </p>
 
           <label className="checkbox-row consent-gate-box" style={{ textAlign: 'right' }}>
@@ -725,14 +727,15 @@ export default function Device() {
               }}
             />
             <span>
-              <strong>הצהרה לפי חוק האזנת סתר וחוק הגנת הפרטיות:</strong> הניטור מתבצע בביתי הפרטי לניטור חיית המחמד בלבד ובידיעת כל בני הבית.
+              <strong>{t('הצהרה לפי חוק האזנת סתר וחוק הגנת הפרטיות:')}</strong>{' '}
+              {t('הניטור מתבצע בביתי הפרטי לניטור חיית המחמד בלבד ובידיעת כל בני הבית.')}
             </span>
           </label>
 
           {errorMsg && (
             <div role="alert" className="error-box">
               <AlertTriangle size={16} aria-hidden="true" />
-              <span>{errorMsg}</span>
+              <span>{t(errorMsg)}</span>
             </div>
           )}
 
@@ -748,16 +751,16 @@ export default function Device() {
             }}
           >
             <Play size={20} aria-hidden="true" />
-            <span>הפעל מצלמת ניטור עכשיו</span>
+            <span>{t('הפעל מצלמת ניטור עכשיו')}</span>
           </button>
 
           <button className="btn btn-secondary full" onClick={() => setShowQr(true)}>
             <QrCode size={18} />
-            <span>הצג קוד QR לחיבור האייפון / הסמסונג</span>
+            <span>{t('הצג קוד QR לחיבור האייפון / הסמסונג')}</span>
           </button>
 
           <div className="tips-inline">
-            טיפ לטאבלט אנדרואיד 10/11: חבר למטען, ודא שעוצמת המדיה בטאבלט על מקסימום, והשתמש בדפדפן Chrome.
+            {t('טיפ לטאבלט אנדרואיד 10/11: חבר למטען, ודא שעוצמת המדיה בטאבלט על מקסימום, והשתמש בדפדפן Chrome.')}
           </div>
         </div>
       ) : (
@@ -768,27 +771,27 @@ export default function Device() {
             <div className="video-hud-top">
               <span className="hud-pill live">
                 <span className="pulse-dot" />
-                <span>מצלם בבית</span>
+                <span>{t('מצלם בבית')}</span>
               </span>
               <span className="hud-pill">
                 <Wifi size={13} />
-                <span>{transport === 'cloudflare-do' ? 'Cloudflare' : 'מוצפן'}</span>
+                <span>{transport === 'cloudflare-do' ? 'Cloudflare' : t('מוצפן')}</span>
               </span>
-              {hasWakeLock && <span className="hud-pill">מסך ער</span>}
+              {hasWakeLock && <span className="hud-pill">{t('מסך ער')}</span>}
             </div>
 
             {talkingPeer && (
               <div className="talking-banner">
                 <Volume2 size={22} />
-                <span>הבעלים מדבר מהטלפון…</span>
+                <span>{t('הבעלים מדבר מהטלפון…')}</span>
               </div>
             )}
 
             <div
               className="audio-meter-wrap"
-              title="עוצמת קול בחדר"
+              title={t('עוצמת קול בחדר')}
               role="meter"
-              aria-label="עוצמת קול בחדר"
+              aria-label={t('עוצמת קול בחדר')}
               aria-valuemin={0}
               aria-valuemax={100}
               aria-valuenow={Math.round(Math.min(100, audioLevel))}
@@ -809,17 +812,17 @@ export default function Device() {
               onClick={() => void applyCameraOrQuality(facingMode === 'environment' ? 'user' : 'environment', quality)}
             >
               <RefreshCw size={18} />
-              <span>{facingMode === 'environment' ? 'מצלמה אחורית' : 'מצלמה קדמית'}</span>
+              <span>{facingMode === 'environment' ? t('מצלמה אחורית') : t('מצלמה קדמית')}</span>
             </button>
 
             <button className="ctrl-btn" onClick={() => setDimmed((d) => !d)}>
               {dimmed ? <Sun size={18} /> : <Moon size={18} />}
-              <span>מסך כהה</span>
+              <span>{t('מסך כהה')}</span>
             </button>
 
             <button className="ctrl-btn accent-outline" onClick={() => setShowQr(true)}>
               <QrCode size={18} />
-              <span>חבר טלפון</span>
+              <span>{t('חבר טלפון')}</span>
             </button>
 
             <button
@@ -827,7 +830,7 @@ export default function Device() {
               onClick={() => void applyCameraOrQuality(facingMode, quality === 'hd' ? 'low' : 'hd')}
             >
               <Camera size={18} />
-              <span>{quality === 'hd' ? 'איכות HD' : 'חיסכון נתונים'}</span>
+              <span>{quality === 'hd' ? t('איכות HD') : t('חיסכון נתונים')}</span>
             </button>
           </div>
         </>
@@ -835,17 +838,17 @@ export default function Device() {
 
       {showSettings && (
         <div className="card settings-panel">
-          <h3>הגדרות טאבלט והתראות חכמות</h3>
+          <h3>{t('הגדרות טאבלט והתראות חכמות')}</h3>
 
           <div className="field">
-            <label>רגישות זיהוי מצוקה (נביחות / יללות / בכי)</label>
+            <label>{t('רגישות זיהוי מצוקה (נביחות / יללות / בכי)')}</label>
             <div className="seg-control">
               {(
                 [
-                  ['off', 'כבוי'],
-                  ['low', 'נמוכה'],
-                  ['medium', 'בינונית'],
-                  ['high', 'גבוהה']
+                  ['off', t('כבוי')],
+                  ['low', t('נמוכה')],
+                  ['medium', t('בינונית')],
+                  ['high', t('גבוהה')]
                 ] as const
               ).map(([val, label]) => (
                 <button
@@ -862,7 +865,7 @@ export default function Device() {
           </div>
 
           <div className="field">
-            <label htmlFor="speaker-boost-range">הגברת רמקול טאבלט לדיבור מרחוק: {Math.round(speakerBoost * 100)}%</label>
+            <label htmlFor="speaker-boost-range">{t('הגברת רמקול טאבלט לדיבור מרחוק:')} {Math.round(speakerBoost * 100)}%</label>
             <input
               id="speaker-boost-range"
               type="range"
@@ -877,14 +880,14 @@ export default function Device() {
           <div className="field">
             <label htmlFor="ntfy-topic-input">
               <Bell size={14} aria-hidden="true" style={{ verticalAlign: 'middle', marginLeft: 4 }} />
-              התראות פוש לנייד גם כשהמסך כבוי (ntfy.sh חינמי)
+              {t('התראות פוש לנייד גם כשהמסך כבוי (ntfy.sh חינמי)')}
             </label>
             <div className="input-row">
               <input
                 id="ntfy-topic-input"
                 value={ntfyTopic}
                 onChange={(e) => updateNtfy(e.target.value)}
-                placeholder="לדוגמה: esmeh-dog-9821abcdef"
+                placeholder={t('לדוגמה: esmeh-dog-9821abcdef')}
                 spellCheck={false}
               />
               <button
@@ -892,15 +895,15 @@ export default function Device() {
                 className="btn btn-secondary"
                 onClick={() => updateNtfy(generateNtfyTopic(room))}
               >
-                צור ערוץ
+                {t('צור ערוץ')}
               </button>
             </div>
             <p className="muted small">
-              התקן את האפליקציה החינמית <strong>ntfy</strong> באייפון ובסמסונג והירשם לאותו שם ערוץ — תקבל התראה מיידית בכל נביחה או יללה גם כשהאפליקציה סגורה!
+              {t('התקן את האפליקציה החינמית')} <strong>ntfy</strong> {t('באייפון ובסמסונג והירשם לאותו שם ערוץ — תקבל התראה מיידית בכל נביחה או יללה גם כשהאפליקציה סגורה!')}
             </p>
             {ntfyTopic && (
               <button type="button" className="btn btn-secondary" onClick={() => void testPushAlert()}>
-                שלח התראת בדיקה לנייד
+                {t('שלח התראת בדיקה לנייד')}
               </button>
             )}
           </div>
@@ -909,7 +912,7 @@ export default function Device() {
 
       <section className="card alerts-card">
         <div className="alerts-header">
-          <h3>יומן התראות מצוקה</h3>
+          <h3>{t('יומן התראות מצוקה')}</h3>
           {alerts.length > 0 && (
             <button
               className="text-btn"
@@ -919,12 +922,12 @@ export default function Device() {
               }}
             >
               <Trash2 size={14} />
-              <span>נקה</span>
+              <span>{t('נקה')}</span>
             </button>
           )}
         </div>
         {alerts.length === 0 ? (
-          <p className="muted">שקט בבית כרגע — לא זוהו צלילי מצוקה 🐾</p>
+          <p className="muted">{t('שקט בבית כרגע — לא זוהו צלילי מצוקה 🐾')}</p>
         ) : (
           <ul className="alerts-list">
             {alerts.map((a) => (
@@ -932,22 +935,22 @@ export default function Device() {
                 <div className="alert-text">
                   <strong>{a.message}</strong>
                   <span className="muted small">
-                    {new Date(a.timestamp).toLocaleTimeString('he-IL', {
+                    {new Date(a.timestamp).toLocaleTimeString(locale, {
                       hour: '2-digit',
                       minute: '2-digit',
                       second: '2-digit'
                     })}
-                    {a.level ? ` • עוצמה ${a.level}%` : ''}
+                    {a.level ? ` • ${t('עוצמה')} ${a.level}%` : ''}
                   </span>
                 </div>
-                {isValidSnapshotDataUri(a.snapshot) && <img src={a.snapshot} alt="תמונה מרגע ההתראה" className="alert-thumb" />}
+                {isValidSnapshotDataUri(a.snapshot) && <img src={a.snapshot} alt={t('תמונה מרגע ההתראה')} className="alert-thumb" />}
               </li>
             ))}
           </ul>
         )}
       </section>
 
-      <p className="status-footer" role="status" aria-live="polite">{status}</p>
+      <p className="status-footer" role="status" aria-live="polite">{t(status)}</p>
 
       {showQr && (
         <QrModal room={room} pin={pin} ntfyTopic={ntfyTopic} onClose={() => setShowQr(false)} />

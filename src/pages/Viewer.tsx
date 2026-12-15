@@ -22,6 +22,7 @@ import {
 import InstallBanner from '../components/InstallBanner'
 import QrModal from '../components/QrModal'
 import { playAlertChime, requestNotificationPermission, showBrowserNotification } from '../lib/notify'
+import { useI18n } from '../lib/i18n'
 import {
   DeviceTelemetry,
   DogAlert,
@@ -44,6 +45,7 @@ const SIGNALING_URL = import.meta.env.VITE_SIGNALING_URL || ''
 export default function Viewer() {
   const [params] = useSearchParams()
   const nav = useNavigate()
+  const { t, locale } = useI18n()
   const saved = loadSettings()
   const locParams = readRoomParamsFromLocation(params)
 
@@ -278,7 +280,7 @@ export default function Viewer() {
           setAlerts((prev) => [entry, ...prev].slice(0, 40))
           if (!alertsMutedRef.current) {
             playAlertChime()
-            showBrowserNotification('Esmeh — התראה מהכלבה 🐾', entry.message)
+            showBrowserNotification(t('Esmeh — התראה מהכלבה 🐾'), entry.message)
           }
           return
         }
@@ -331,7 +333,7 @@ export default function Viewer() {
     const sig = signalingRef.current
     const target = devicePeerRef.current
     if (!session || !sig || !target) {
-      setTalkError('הטאבלט עדיין לא מחובר לשידור')
+      setTalkError(t('הטאבלט עדיין לא מחובר לשידור'))
       return
     }
 
@@ -355,7 +357,7 @@ export default function Viewer() {
 
       micStreamRef.current = micStream
       const micTrack = micStream.getAudioTracks()[0]
-      if (!micTrack) throw new Error('לא נמצא מיקרופון')
+      if (!micTrack) throw new Error(t('לא נמצא מיקרופון'))
 
       const audioSender = session.getAudioSender()
       if (audioSender) {
@@ -373,7 +375,7 @@ export default function Viewer() {
       talkingRef.current = false
       setTalking(false)
       setHandsFree(false)
-      setTalkError(`לא ניתן להפעיל מיקרופון: ${err instanceof Error ? err.message : String(err)}`)
+      setTalkError(`${t('לא ניתן להפעיל מיקרופון:')} ${err instanceof Error ? err.message : String(err)}`)
     }
   }
 
@@ -458,12 +460,12 @@ export default function Viewer() {
     <main id="main-content" tabIndex={-1} className="page viewer-page">
       <header className="topbar">
         <div className="topbar-right">
-          <button type="button" className="icon-btn ghost" onClick={() => nav('/?setup=1')} aria-label="חזרה למסך ראשי" title="מסך ראשי">
+          <button type="button" className="icon-btn ghost" onClick={() => nav('/?setup=1')} aria-label={t('חזרה למסך ראשי')} title={t('מסך ראשי')}>
             <HomeIcon size={18} aria-hidden="true" />
           </button>
           <div>
-            <h1>צפייה בכלבה</h1>
-            <span className="subline">חדר: {room}</span>
+            <h1>{t('צפייה בכלבה')}</h1>
+            <span className="subline">{t('חדר:')} {room}</span>
           </div>
         </div>
         <div className="topbar-left">
@@ -475,18 +477,18 @@ export default function Viewer() {
           )}
           <span className={`pill ${streamReady ? 'pill-ok' : deviceOnline ? 'pill-warn' : ''}`} role="status" aria-live="polite">
             <span className={`dot ${streamReady ? 'ok' : ''}`} />
-            <span>{streamReady ? 'לייב' : deviceOnline ? 'מתחבר' : 'ממתין'}</span>
+            <span>{streamReady ? t('לייב') : deviceOnline ? t('מתחבר') : t('ממתין')}</span>
           </span>
-          <button type="button" className="icon-btn" onClick={() => setShowQr(true)} aria-label="שתף חיבור ב-QR" title="שתף חיבור">
+          <button type="button" className="icon-btn" onClick={() => setShowQr(true)} aria-label={t('שתף חיבור ב-QR')} title={t('שתף חיבור')}>
             <QrCode size={18} aria-hidden="true" />
           </button>
           <button
             type="button"
             className={`icon-btn ${showSettings ? 'active' : ''}`}
             onClick={() => setShowSettings((s) => !s)}
-            aria-label="פתח הגדרות צפייה"
+            aria-label={t('פתח הגדרות צפייה')}
             aria-expanded={showSettings}
-            title="הגדרות"
+            title={t('הגדרות')}
           >
             <Settings size={18} aria-hidden="true" />
           </button>
@@ -502,11 +504,11 @@ export default function Viewer() {
           {!streamReady && (
             <div className="video-overlay-center">
               <Radio size={36} className="spin-slow" />
-              <strong>{deviceOnline ? 'פותח שידור מהטאבלט…' : 'ממתין שהטאבלט בבית יהיה פעיל'}</strong>
+              <strong>{deviceOnline ? t('פותח שידור מהטאבלט…') : t('ממתין שהטאבלט בבית יהיה פעיל')}</strong>
               <p className="muted small">
                 {deviceOnline
-                  ? 'מתחבר למצלמה ולמיקרופון (אם החיבור מתעכב בסלולר, לחץ רענון)'
-                  : `ודא שהאפליקציה פתוחה על הטאבלט בחדר ${room} ולחצת "הפעל מצלמת ניטור"`}
+                  ? t('מתחבר למצלמה ולמיקרופון (אם החיבור מתעכב בסלולר, לחץ רענון)')
+                  : `${t('ודא שהאפליקציה פתוחה על הטאבלט בחדר')} ${room} ${t('ולחצת "הפעל מצלמת ניטור"')}`}
               </p>
               {deviceOnline && (
                 <button
@@ -514,7 +516,7 @@ export default function Viewer() {
                   onClick={() => sendCommand({ action: 'request-offer' })}
                 >
                   <RefreshCw size={15} />
-                  <span>נסה שוב עכשיו</span>
+                  <span>{t('נסה שוב עכשיו')}</span>
                 </button>
               )}
             </div>
@@ -523,7 +525,7 @@ export default function Viewer() {
           {streamReady && needsAudioTap && (
             <button className="unmute-overlay-btn" onClick={enableAudioFromTap}>
               <Volume2 size={22} />
-              <span>לחץ כאן להפעלת השמע מהבית</span>
+              <span>{t('לחץ כאן להפעלת השמע מהבית')}</span>
             </button>
           )}
 
@@ -531,18 +533,18 @@ export default function Viewer() {
             {transport && (
               <span className="hud-pill">
                 <Wifi size={13} />
-                <span>{transport === 'cloudflare-do' ? 'Cloudflare' : 'מוצפן'}</span>
+                <span>{transport === 'cloudflare-do' ? 'Cloudflare' : t('מוצפן')}</span>
               </span>
             )}
-            {hasTurn && <span className="hud-pill live">TURN פעיל</span>}
+            {hasTurn && <span className="hud-pill live">{t('TURN פעיל')}</span>}
           </div>
 
           {typeof telemetry.audioLevel === 'number' && streamReady && (
             <div
               className="audio-meter-wrap"
-              title="רמת רעש בבית"
+              title={t('רמת רעש בבית')}
               role="meter"
-              aria-label="רמת רעש בבית"
+              aria-label={t('רמת רעש בבית')}
               aria-valuemin={0}
               aria-valuemax={100}
               aria-valuenow={Math.round(Math.min(100, telemetry.audioLevel))}
@@ -592,8 +594,8 @@ export default function Viewer() {
           >
             {talking && !handsFree ? <Mic size={26} aria-hidden="true" /> : <Mic size={24} aria-hidden="true" />}
             <div>
-              <strong>{talking && !handsFree ? 'משדר לכלבה בלייב…' : 'החזק ודבר לכלבה'}</strong>
-              <span>{talking && !handsFree ? 'שחרר לסיום דיבור' : 'לחץ ממושך או החזק Space/Enter לשידור'}</span>
+              <strong>{talking && !handsFree ? t('משדר לכלבה בלייב…') : t('החזק ודבר לכלבה')}</strong>
+              <span>{talking && !handsFree ? t('שחרר לסיום דיבור') : t('לחץ ממושך או החזק Space/Enter לשידור')}</span>
             </div>
           </button>
 
@@ -603,17 +605,17 @@ export default function Viewer() {
             className={`talk-toggle-btn ${handsFree ? 'talking' : ''}`}
             disabled={!streamReady}
             onClick={() => void toggleHandsFree()}
-            title="דיבור רציף בלי להחזיק"
+            title={t('דיבור רציף בלי להחזיק')}
           >
             {handsFree ? <MicOff size={20} aria-hidden="true" /> : <Mic size={20} aria-hidden="true" />}
-            <span>{handsFree ? 'עצור דיבור' : 'דיבור רציף'}</span>
+            <span>{handsFree ? t('עצור דיבור') : t('דיבור רציף')}</span>
           </button>
         </div>
 
         {talkError && (
           <div role="alert" className="error-box">
             <AlertTriangle size={16} aria-hidden="true" />
-            <span>{talkError}</span>
+            <span>{t(talkError)}</span>
           </div>
         )}
 
@@ -621,12 +623,12 @@ export default function Viewer() {
         <div className="control-strip">
           <button type="button" aria-pressed={muted} className={`ctrl-btn ${muted ? 'warn-outline' : ''}`} onClick={toggleMute} disabled={!streamReady}>
             {muted ? <VolumeX size={18} /> : <Volume2 size={18} />}
-            <span>{muted ? 'מושתק' : 'שמע פעיל'}</span>
+            <span>{muted ? t('מושתק') : t('שמע פעיל')}</span>
           </button>
 
           <button className="ctrl-btn" onClick={takeSnapshot} disabled={!streamReady}>
             <Camera size={18} />
-            <span>צלם תמונה</span>
+            <span>{t('צלם תמונה')}</span>
           </button>
 
           <button
@@ -635,7 +637,7 @@ export default function Viewer() {
             disabled={!deviceOnline}
           >
             <SwitchCamera size={18} />
-            <span>החלף מצלמה</span>
+            <span>{t('החלף מצלמה')}</span>
           </button>
 
           <button
@@ -644,24 +646,24 @@ export default function Viewer() {
             disabled={!deviceOnline}
           >
             <RefreshCw size={18} />
-            <span>רענן שידור</span>
+            <span>{t('רענן שידור')}</span>
           </button>
         </div>
 
         {/* Remote Settings Drawer */}
         {showSettings && (
           <div className="card settings-panel">
-            <h3>שליטה מרחוק והגדרות</h3>
+            <h3>{t('שליטה מרחוק והגדרות')}</h3>
 
             <div className="field">
-              <label>רגישות התראות מצוקה בטאבלט</label>
+              <label>{t('רגישות התראות מצוקה בטאבלט')}</label>
               <div className="seg-control">
                 {(
                   [
-                    ['off', 'כבוי'],
-                    ['low', 'נמוכה'],
-                    ['medium', 'בינונית'],
-                    ['high', 'גבוהה']
+                    ['off', t('כבוי')],
+                    ['low', t('נמוכה')],
+                    ['medium', t('בינונית')],
+                    ['high', t('גבוהה')]
                   ] as const
                 ).map(([val, label]) => (
                   <button
@@ -689,7 +691,7 @@ export default function Viewer() {
                   })
                 }
               >
-                איכות וידאו: {telemetry.quality === 'low' ? 'חיסכון (360p)' : 'חד (720p)'}
+                {t('איכות וידאו:')} {telemetry.quality === 'low' ? t('חיסכון (360p)') : t('חד (720p)')}
               </button>
 
               <button
@@ -698,41 +700,41 @@ export default function Viewer() {
                 onClick={() => sendCommand({ action: 'toggle-dim' })}
               >
                 <Moon size={15} />
-                <span>{telemetry.dimmed ? 'האר מסך טאבלט' : 'החשך מסך טאבלט'}</span>
+                <span>{telemetry.dimmed ? t('האר מסך טאבלט') : t('החשך מסך טאבלט')}</span>
               </button>
             </div>
 
             <div className="field">
-              <label>התראות בדפדפן וברקע</label>
+              <label>{t('התראות בדפדפן וברקע')}</label>
               <button className="btn btn-secondary full" onClick={() => void enableBrowserNotifications()}>
                 <Bell size={15} />
-                <span>אפשר התראות בדפדפן</span>
+                <span>{t('אפשר התראות בדפדפן')}</span>
               </button>
               {urlNtfy && (
                 <p className="muted small">
-                  ערוץ פוש לרקע (ntfy): <strong>{urlNtfy}</strong> — הירשם אליו באפליקציית <strong>ntfy</strong> לקבלת התראות גם כשהטלפון נעול.
+                  {t('ערוץ פוש לרקע (ntfy):')} <strong>{urlNtfy}</strong> {t('— הירשם אליו באפליקציית')} <strong>ntfy</strong> {t('לקבלת התראות גם כשהטלפון נעול.')}
                 </p>
               )}
             </div>
 
             <details className="advanced-details">
-              <summary>מתקדם: שרת TURN מותאם (במקרה של רשת סלולרית חסומה)</summary>
+              <summary>{t('מתקדם: שרת TURN מותאם (במקרה של רשת סלולרית חסומה)')}</summary>
               <div className="field" style={{ marginTop: 10 }}>
-                <label htmlFor="turn-url-input">כתובת שרת TURN</label>
+                <label htmlFor="turn-url-input">{t('כתובת שרת TURN')}</label>
                 <input
                   id="turn-url-input"
                   placeholder="turn:your-turn-server:3478"
                   value={turnUrl}
                   onChange={(e) => setTurnUrl(e.target.value)}
                 />
-                <label htmlFor="turn-user-input">שם משתמש TURN</label>
+                <label htmlFor="turn-user-input">{t('שם משתמש TURN')}</label>
                 <input
                   id="turn-user-input"
                   placeholder="Username"
                   value={turnUser}
                   onChange={(e) => setTurnUser(e.target.value)}
                 />
-                <label htmlFor="turn-pass-input">סיסמת TURN</label>
+                <label htmlFor="turn-pass-input">{t('סיסמת TURN')}</label>
                 <input
                   id="turn-pass-input"
                   placeholder="Credential / Password"
@@ -741,7 +743,7 @@ export default function Viewer() {
                   onChange={(e) => setTurnPass(e.target.value)}
                 />
                 <button type="button" className="btn btn-secondary" onClick={saveCustomTurn}>
-                  שמור והתחבר מחדש
+                  {t('שמור והתחבר מחדש')}
                 </button>
               </div>
             </details>
@@ -751,18 +753,18 @@ export default function Viewer() {
         {/* Smart Alerts Timeline */}
         <section className="card alerts-card">
           <div className="alerts-header">
-            <h3>התראות מצוקה מהבית</h3>
+            <h3>{t('התראות מצוקה מהבית')}</h3>
             <button
               className="text-btn"
               onClick={() => setAlertsMuted((m) => !m)}
-              title="השתק צליל התראות"
+              title={t('השתק צליל התראות')}
             >
               {alertsMuted ? <BellOff size={15} /> : <Bell size={15} />}
-              <span>{alertsMuted ? 'התראות מושתקות' : 'צליל התראה פעיל'}</span>
+              <span>{alertsMuted ? t('התראות מושתקות') : t('צליל התראה פעיל')}</span>
             </button>
           </div>
           {alerts.length === 0 ? (
-            <p className="muted">אין התראות — הכלבה רגועה כרגע 🐾</p>
+            <p className="muted">{t('אין התראות — הכלבה רגועה כרגע 🐾')}</p>
           ) : (
             <ul className="alerts-list">
               {alerts.map((a) => (
@@ -770,24 +772,24 @@ export default function Viewer() {
                   <div className="alert-text">
                     <strong>{a.message}</strong>
                     <span className="muted small">
-                      {new Date(a.timestamp).toLocaleTimeString('he-IL', {
+                      {new Date(a.timestamp).toLocaleTimeString(locale, {
                         hour: '2-digit',
                         minute: '2-digit',
                         second: '2-digit'
                       })}
-                      {a.level ? ` • עוצמה ${a.level}%` : ''}
+                      {a.level ? ` • ${t('עוצמה')} ${a.level}%` : ''}
                     </span>
                   </div>
                   {isValidSnapshotDataUri(a.snapshot) && (
                     <button
                       type="button"
                       className="snap-thumb-btn"
-                      aria-label="הגדל תמונה מרגע ההתראה"
+                      aria-label={t('הגדל תמונה מרגע ההתראה')}
                       onClick={() => setExpandedSnap(a.snapshot || null)}
                     >
                       <img
                         src={a.snapshot}
-                        alt="תמונה מרגע ההתראה"
+                        alt={t('תמונה מרגע ההתראה')}
                         className="alert-thumb clickable"
                       />
                     </button>
@@ -798,7 +800,7 @@ export default function Viewer() {
           )}
         </section>
 
-        <p className="status-footer" role="status" aria-live="polite">{status}</p>
+        <p className="status-footer" role="status" aria-live="polite">{t(status)}</p>
       </div>
 
       {showQr && <QrModal room={room} pin={pin} ntfyTopic={urlNtfy} onClose={() => setShowQr(false)} />}
@@ -808,13 +810,13 @@ export default function Viewer() {
           className="modal-backdrop"
           role="dialog"
           aria-modal="true"
-          aria-label="תמונת התראה מוגדלת"
+          aria-label={t('תמונת התראה מוגדלת')}
           onClick={() => setExpandedSnap(null)}
         >
           <div className="snap-modal" onClick={(e) => e.stopPropagation()}>
-            <img src={expandedSnap} alt="תמונה מוגדלת מרגע ההתראה" />
+            <img src={expandedSnap} alt={t('תמונה מוגדלת מרגע ההתראה')} />
             <button type="button" className="btn btn-secondary full" onClick={() => setExpandedSnap(null)}>
-              סגור
+              {t('סגור')}
             </button>
           </div>
         </div>

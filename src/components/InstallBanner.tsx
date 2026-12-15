@@ -1,8 +1,10 @@
 import { useState } from 'react'
 import { Download, Share, Smartphone, X } from 'lucide-react'
 import { usePwaInstall } from '../lib/pwa'
+import { useI18n } from '../lib/i18n'
 
 export default function InstallBanner() {
+  const { t } = useI18n()
   const { canPromptInstall, isInstalled, isIos, promptInstall } = usePwaInstall()
   const [dismissed, setDismissed] = useState(false)
 
@@ -13,36 +15,36 @@ export default function InstallBanner() {
       <div className="install-banner-top">
         <div className="install-banner-title">
           <Smartphone size={18} />
-          <span>התקנה כאפליקציה במכשיר</span>
+          <span>{t('התקנה כאפליקציה במכשיר')}</span>
         </div>
-        <button className="icon-btn ghost" onClick={() => setDismissed(true)} aria-label="סגור">
+        <button className="icon-btn ghost" onClick={() => setDismissed(true)} aria-label={t('סגור')}>
           <X size={16} />
         </button>
       </div>
 
       {canPromptInstall ? (
         <div className="install-banner-body">
-          <p>התקן את Esmeh על מסך הבית לגישה מהירה ומסך מלא (מומלץ לטאבלט ולסמסונג).</p>
+          <p>{t('התקן את Esmeh על מסך הבית לגישה מהירה ומסך מלא (מומלץ לטאבלט ולסמסונג).')}</p>
           <button className="btn btn-accent full" onClick={() => void promptInstall()}>
             <Download size={16} />
-            <span>התקן אפליקציה בלחיצה</span>
+            <span>{t('התקן אפליקציה בלחיצה')}</span>
           </button>
         </div>
       ) : isIos ? (
         <div className="install-banner-body">
           <p>
-            באייפון (Safari): לחץ על כפתור השיתוף{' '}
+            {t('באייפון (Safari): לחץ על כפתור השיתוף')}{' '}
             <span className="inline-chip">
-              <Share size={13} /> שיתוף
+              <Share size={13} /> {t('שיתוף')}
             </span>{' '}
-            למטה ← בחר <strong>״הוסף למסך הבית״</strong>.
+            {t('למטה ← בחר')} <strong>{t('״הוסף למסך הבית״')}</strong>.
           </p>
         </div>
       ) : (
         <div className="install-banner-body">
           <p>
-            ב-Chrome (טאבלט / סמסונג): לחץ על תפריט <strong>⋮</strong> למעלה ← בחר{' '}
-            <strong>״התקן אפליקציה״</strong> או <strong>״הוסף למסך הבית״</strong>.
+            {t('ב-Chrome (טאבלט / סמסונג): לחץ על תפריט')} <strong>⋮</strong> {t('למעלה ← בחר')}{' '}
+            <strong>{t('״התקן אפליקציה״')}</strong> {t('או')} <strong>{t('״הוסף למסך הבית״')}</strong>.
           </p>
         </div>
       )}

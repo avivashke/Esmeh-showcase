@@ -57,6 +57,9 @@ class BrainConfig:
     deterrent_trigger: str = "sofa"
     tablet_volume_boost: float = 2.2  # 1.0..3.0 software gain on top of 100% tablet volume
     show_ai_overlay: bool = True
+    # Alert from the tablet microphone when a child/dog cries or there is loud noise
+    audio_alert_enabled: bool = True
+    audio_alert_sensitivity: str = "medium"  # "low" | "medium" | "high"
     ntfy_topic: str = ""
     room_pin: str = ""
     dog_name: str = "בויקה / אסמה"
@@ -181,6 +184,8 @@ def update_config(cfg: BrainConfig, patch: dict[str, Any], path: Path = CONFIG_P
         elif k == "motion_max_clip_sec":
             v = max(10.0, min(180.0, float(v)))
         elif k == "sofa_camera" and v not in ("gopro", "tablet"):
+            continue
+        elif k == "audio_alert_sensitivity" and v not in ("low", "medium", "high"):
             continue
         setattr(cfg, k, v)
     return save_config(cfg, path)

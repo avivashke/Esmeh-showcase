@@ -25,6 +25,7 @@ from fastapi.staticfiles import StaticFiles
 from starlette.middleware.base import BaseHTTPMiddleware
 
 from .audio_library import add_recording, delete_recording, ensure_builtin_recordings, get_enabled_sequence
+from .audio_monitor import AudioAlert, RoomAudioMonitor
 from .auth import COOKIE_NAME, AuthManager
 from .boyka_matcher import BoykaVisualMatcher
 from .camera_gopro import GoProCameraManager, scan_local_cameras
@@ -77,9 +78,9 @@ SECURITY_HEADERS = {
         "default-src 'self'; "
         "script-src 'self' 'unsafe-inline'; "
         "style-src 'self' 'unsafe-inline'; "
-        "img-src 'self' data: blob:; "
+        "img-src 'self' data: blob: https://*.tile.openstreetmap.org; "
         "media-src 'self' blob:; "
-        "connect-src 'self' ws: wss:; "
+        "connect-src 'self' ws: wss: https://nominatim.openstreetmap.org; "
         "frame-ancestors 'none'; "
         "base-uri 'self'; "
         "form-action 'self'"
@@ -284,6 +285,7 @@ class BrainHub:
             boyka_matcher=self.boyka_matcher,
         )
         self.fsm = DeterrentStateMachine()
+        self.audio_monitor = RoomAudioMonitor(getattr(self.cfg, "audio_alert_sensitivity", "medium"))
         self.recorder = MotionRecordingManager()
         self.tunnel = TunnelManager(int(os.environ.get("ESMEH_PORT", "8000")), data_dir=self.data_dir)
 
@@ -563,6 +565,11 @@ class BrainHub:
             await asyncio.to_thread(urllib.request.urlopen, req, timeout=4)
         except Exception:
             pass
+
+    async def _send_audio_alert(self, alert: AudioAlert) -> None:
+        evt = self._add_event(f"audio_{alert.kind}", alert.title, alert.detail)
+        await self.broadcast_viewers({"type": "event", "event": evt})
+        await self._send_ntfy(f"Esmeh: {alert.title}", alert.detail)
 
     async def play_recording_on_tablet(self, rec: dict[str, Any], reason: str = "manual") -> bool:
         rec_id = str(rec.get("id", ""))
@@ -1088,6 +1095,7 @@ def create_app(start_hardware: bool = True, data_dir: Path | None = None) -> Fas
         old_gopro = hub.cfg.gopro_source
         old_auto = hub.cfg.auto_deterrent_enabled
         update_config(hub.cfg, patch)
+        hub.audio_monitor.set_sensitivity(hub.cfg.audio_alert_sensitivity)
 
         # If user explicitly chose an entry clip in the dropdown, make sure it is enabled
         if "entry_clip_id" in patch and hub.cfg.entry_clip_id:
@@ -1435,6 +1443,18 @@ def create_app(start_hardware: bool = True, data_dir: Path | None = None) -> Fas
                                     await v_ws.send_bytes(raw)
                                 except Exception:
                                     hub.viewers.pop(v_ws, None)
+                        if hub.cfg.audio_alert_enabled:
+                            now_ts = time.time()
+                            hub.audio_monitor.suppressed = bool(
+                                hub.fsm.talk_back_active
+                                or hub.fsm.is_playing
+                                or hub.test_active
+                                or hub.fsm.state == "ACTIVE"
+                                or (hub.fsm.last_play_finished_at and (now_ts - hub.fsm.last_play_finished_at) < 1.5)
+                            )
+                            alert = await asyncio.to_thread(hub.audio_monitor.feed, payload, now_ts)
+                            if alert:
+                                asyncio.create_task(hub._send_audio_alert(alert))
                 elif msg.get("text"):
                     try:
                         parsed = json.loads(msg["text"])
@@ -1460,6 +1480,12 @@ def create_app(start_hardware: bool = True, data_dir: Path | None = None) -> Fas
                         hub.flash_hold_until = 0.0
                         hub.flash_active = False
                         await hub.broadcast_state()
+                    elif t == "test-sound":
+                        # Touched from the tablet: play the first active recording to check the speaker.
+                        enabled = get_enabled_sequence(hub.cfg)
+                        rec = enabled[0] if enabled else next(iter(hub.cfg.recordings), None)
+                        if rec:
+                            await hub.play_recording_on_tablet(rec, reason="tablet-sound-test")
                     elif t == "ping":
                         await ws.send_json({"type": "pong", "frames": hub._tablet_total_frames})
         except WebSocketDisconnect:

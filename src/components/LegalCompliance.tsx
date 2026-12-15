@@ -1,12 +1,14 @@
 import { useEffect, useRef, useState } from 'react'
 import { X } from 'lucide-react'
 import { clearAllEsmehLocalData } from '../lib/storage'
+import { useI18n } from '../lib/i18n'
 
 export type EsmehLegalDoc = 'accessibility' | 'privacy' | 'terms' | null
 
 const CONSENT_KEY = 'esmeh-privacy-consent-v1'
 
 export function PrivacyConsentBanner({ onOpenPrivacy }: { onOpenPrivacy: () => void }) {
+  const { t } = useI18n()
   const [dismissed, setDismissed] = useState(() => {
     try {
       return !!localStorage.getItem(CONSENT_KEY)
@@ -27,20 +29,20 @@ export function PrivacyConsentBanner({ onOpenPrivacy }: { onOpenPrivacy: () => v
   }
 
   return (
-    <aside aria-label="הודעת פרטיות ואחסון מקומי" className="consent-banner">
+    <aside aria-label={t('הודעת פרטיות ואחסון מקומי')} className="consent-banner">
       <p className="small">
-        <strong>שקיפות פרטיות (תיקון 13 וחוק האזנת סתר):</strong> ההגדרות (קוד חדר, PIN, העדפות שמע ונגישות) נשמרות
-        מקומית בדפדפן. התראות דחיפה (ntfy) ורענון חירום נשלחים רק בהגדרתך.{' '}
+        <strong>{t('שקיפות פרטיות (תיקון 13 וחוק האזנת סתר):')}</strong>{' '}
+        {t('ההגדרות (קוד חדר, PIN, העדפות שמע ונגישות) נשמרות מקומית בדפדפן. התראות דחיפה (ntfy) ורענון חירום נשלחים רק בהגדרתך.')}{' '}
         <button type="button" className="inline-link-btn" onClick={onOpenPrivacy}>
-          מדיניות פרטיות
+          {t('מדיניות פרטיות')}
         </button>
       </p>
       <div className="consent-btns">
         <button type="button" className="btn btn-accent" onClick={() => save(false)}>
-          אישור
+          {t('אישור')}
         </button>
         <button type="button" className="btn btn-secondary" onClick={() => save(true)}>
-          אחסון חיוני בלבד
+          {t('אחסון חיוני בלבד')}
         </button>
       </div>
     </aside>
@@ -48,6 +50,7 @@ export function PrivacyConsentBanner({ onOpenPrivacy }: { onOpenPrivacy: () => v
 }
 
 export function LegalComplianceModal({ doc, onClose }: { doc: EsmehLegalDoc; onClose: () => void }) {
+  const { t } = useI18n()
   const closeBtnRef = useRef<HTMLButtonElement>(null)
   const cardRef = useRef<HTMLDivElement>(null)
   const prevFocusRef = useRef<HTMLElement | null>(null)
@@ -86,9 +89,9 @@ export function LegalComplianceModal({ doc, onClose }: { doc: EsmehLegalDoc; onC
   if (!doc) return null
 
   const titles: Record<Exclude<EsmehLegalDoc, null>, string> = {
-    accessibility: 'הצהרת נגישות · ת״י 5568 (AA)',
-    privacy: 'מדיניות פרטיות · תיקון 13 לחוק הגנת הפרטיות',
-    terms: 'תנאי שימוש וגילוי הקלטה וניטור בישראל'
+    accessibility: t('הצהרת נגישות · ת״י 5568 (AA)'),
+    privacy: t('מדיניות פרטיות · תיקון 13 לחוק הגנת הפרטיות'),
+    terms: t('תנאי שימוש וגילוי הקלטה וניטור בישראל')
   }
 
   return (
@@ -102,7 +105,7 @@ export function LegalComplianceModal({ doc, onClose }: { doc: EsmehLegalDoc; onC
       <div ref={cardRef} className="modal-card legal-card" onClick={(e) => e.stopPropagation()}>
         <div className="modal-header">
           <h2 id="esmeh-legal-title">{titles[doc]}</h2>
-          <button ref={closeBtnRef} type="button" className="icon-btn ghost" onClick={onClose} aria-label="סגור חלון">
+          <button ref={closeBtnRef} type="button" className="icon-btn ghost" onClick={onClose} aria-label={t('סגור חלון')}>
             <X size={18} aria-hidden="true" />
           </button>
         </div>

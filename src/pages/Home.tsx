@@ -12,8 +12,10 @@ import {
 } from '../lib/brainApi'
 import { AppRole, generateRoomCode, loadSettings, saveSettings } from '../lib/storage'
 import { getDeviceRole, isInstalledApp, saveDeviceRole } from '../lib/deviceRole'
+import { useI18n } from '../lib/i18n'
 
 export default function Home() {
+  const { t } = useI18n()
   const [params] = useSearchParams()
   const forceSetup = params.get('setup') === '1'
   const nav = useNavigate()
@@ -88,7 +90,7 @@ export default function Home() {
 
   const enterLegacy = (targetRole: AppRole = role, targetRoom: string = room, targetPin: string = pin) => {
     if (!lawfulConsent) {
-      setConsentError('יש לאשר את הצהרת הניטור החוקי (חוק האזנת סתר וחוק הגנת הפרטיות) לפני ההפעלה.')
+      setConsentError(t('יש לאשר את הצהרת הניטור החוקי (חוק האזנת סתר וחוק הגנת הפרטיות) לפני ההפעלה.'))
       return
     }
     setConsentError('')
@@ -113,8 +115,8 @@ export default function Home() {
         <div className="brand-header">
           <img src="/pwa-192x192.png" alt="Esmeh" className="brand-logo" />
           <div>
-            <h1>Esmeh — בויקה 🐾</h1>
-            <p className="muted">שתי מצלמות (GoPro 8 + טאבלט), זיהוי ספות AI ודיבור בלייב</p>
+            <h1>{t('Esmeh — בויקה 🐾')}</h1>
+            <p className="muted">{t('שתי מצלמות (GoPro 8 + טאבלט), זיהוי ספות AI ודיבור בלייב')}</p>
           </div>
         </div>
 
@@ -123,12 +125,12 @@ export default function Home() {
         {installedNoRole && (
           <div className="card quick-card">
             <div className="quick-card-info">
-              <span className="eyebrow">📱 האפליקציה מותקנת במכשיר הזה</span>
-              <strong>בחר אם זה הטאבלט או הטלפון — הבחירה נשמרת לפתיחה הבאה</strong>
+              <span className="eyebrow">{t('📱 האפליקציה מותקנת במכשיר הזה')}</span>
+              <strong>{t('בחר אם זה הטאבלט או הטלפון — הבחירה נשמרת לפתיחה הבאה')}</strong>
             </div>
             <button type="button" className="btn btn-accent btn-lg full" onClick={() => nav('/start?choose=1')}>
               <Tablet size={19} aria-hidden="true" />
-              <span>בחר את המכשיר הזה</span>
+              <span>{t('בחר את המכשיר הזה')}</span>
               <ArrowLeft size={18} aria-hidden="true" />
             </button>
           </div>
@@ -138,26 +140,26 @@ export default function Home() {
         <div className="card quick-card">
           <div className="quick-card-info">
             <span className="eyebrow">
-              {isLocalBrainHost ? '✅ מחובר ישירות למוח במחשב האסוס' : '🧠 מצב מוח מקומי (מחשב אסוס + GoPro 8 + טאבלט)'}
+              {isLocalBrainHost ? t('✅ מחובר ישירות למוח במחשב האסוס') : t('🧠 מצב מוח מקומי (מחשב אסוס + GoPro 8 + טאבלט)')}
             </span>
-            <strong>בחר מכשיר לכניסה מהירה</strong>
+            <strong>{t('בחר מכשיר לכניסה מהירה')}</strong>
           </div>
 
           {!isLocalBrainHost && (
             <div className="field">
-              <label htmlFor="brain-url">כתובת המוח מהמחשב (אסוס — כתובת ה-HTTPS מה-QR)</label>
+              <label htmlFor="brain-url">{t('כתובת המוח מהמחשב (אסוס — כתובת ה-HTTPS מה-QR)')}</label>
               <input
                 id="brain-url"
                 value={brainUrlInput}
                 onChange={(e) => setBrainUrlInput(e.target.value)}
-                placeholder="https://esmeh.example.com"
+                placeholder="https://xxxx.trycloudflare.com"
                 dir="ltr"
               />
             </div>
           )}
 
           <div className="field">
-            <label>מי צופה מהטלפון?</label>
+            <label>{t('מי צופה מהטלפון?')}</label>
             <div className="seg-control two-col">
               <button
                 type="button"
@@ -165,7 +167,7 @@ export default function Home() {
                 className={viewerName === 'אביב' ? 'active' : ''}
                 onClick={() => setViewerName('אביב')}
               >
-                אביב
+                {t('אביב')}
               </button>
               <button
                 type="button"
@@ -173,7 +175,7 @@ export default function Home() {
                 className={viewerName === 'יולי' ? 'active' : ''}
                 onClick={() => setViewerName('יולי')}
               >
-                יולי
+                {t('יולי')}
               </button>
             </div>
           </div>
@@ -185,7 +187,7 @@ export default function Home() {
             onClick={() => enterBrain('viewer')}
           >
             <Smartphone size={19} aria-hidden="true" />
-            <span>כניסה לטלפון של {viewerName} (צפייה בשתי המצלמות + דיבור)</span>
+            <span>{t('כניסה לטלפון של')} {t(viewerName)} {t('(צפייה בשתי המצלמות + דיבור)')}</span>
             <ArrowLeft size={18} aria-hidden="true" />
           </button>
 
@@ -197,8 +199,8 @@ export default function Home() {
               onClick={() => enterBrain('tablet')}
             >
               <Tablet size={24} aria-hidden="true" />
-              <strong>טאבלט בבית</strong>
-              <span>מצלמה + רמקול בפול ווליום</span>
+              <strong>{t('טאבלט בבית')}</strong>
+              <span>{t('מצלמה + רמקול בפול ווליום')}</span>
             </button>
             <button
               type="button"
@@ -207,8 +209,8 @@ export default function Home() {
               onClick={() => enterBrain('pc')}
             >
               <Cpu size={24} aria-hidden="true" />
-              <strong>מרכז בקרה (אסוס)</strong>
-              <span>הגדרת GoPro, ספות ו-QR</span>
+              <strong>{t('מרכז בקרה (אסוס)')}</strong>
+              <span>{t('הגדרת GoPro, ספות ו-QR')}</span>
             </button>
           </div>
         </div>
@@ -222,7 +224,7 @@ export default function Home() {
           >
             <ShieldCheck size={16} aria-hidden="true" />
             <span>
-              {showLegacyP2p ? 'הסתר מצב ישיר בלי מחשב (טאבלט ↔ טלפון)' : 'מצב ישיר בלי מחשב (טאבלט ↔ טלפון)'}
+              {showLegacyP2p ? t('הסתר מצב ישיר בלי מחשב (טאבלט ↔ טלפון)') : t('מצב ישיר בלי מחשב (טאבלט ↔ טלפון)')}
             </span>
           </button>
 
@@ -236,8 +238,8 @@ export default function Home() {
                   onClick={() => setRole('device')}
                 >
                   <Tablet size={24} aria-hidden="true" />
-                  <strong>טאבלט בבית</strong>
-                  <span>מצלמה + רמקול ישיר</span>
+                  <strong>{t('טאבלט בבית')}</strong>
+                  <span>{t('מצלמה + רמקול ישיר')}</span>
                 </button>
                 <button
                   type="button"
@@ -246,13 +248,13 @@ export default function Home() {
                   onClick={() => setRole('viewer')}
                 >
                   <Smartphone size={24} aria-hidden="true" />
-                  <strong>טלפון</strong>
-                  <span>צפייה ישירה בטאבלט</span>
+                  <strong>{t('טלפון')}</strong>
+                  <span>{t('צפייה ישירה בטאבלט')}</span>
                 </button>
               </div>
 
               <div className="field">
-                <label htmlFor="room-input">קוד חדר פרטי</label>
+                <label htmlFor="room-input">{t('קוד חדר פרטי')}</label>
                 <div className="input-row">
                   <input
                     id="room-input"
@@ -265,8 +267,8 @@ export default function Home() {
                   <button
                     type="button"
                     className="icon-btn"
-                    aria-label="צור קוד חדר אקראי חדש"
-                    title="צור קוד אקראי"
+                    aria-label={t('צור קוד חדר אקראי חדש')}
+                    title={t('צור קוד אקראי')}
                     onClick={() => setRoom(generateRoomCode())}
                   >
                     <RefreshCw size={17} aria-hidden="true" />
@@ -276,7 +278,7 @@ export default function Home() {
 
               {showPin ? (
                 <div className="field">
-                  <label htmlFor="pin-input">קוד PIN פרטי (אופציונלי)</label>
+                  <label htmlFor="pin-input">{t('קוד PIN פרטי (אופציונלי)')}</label>
                   <input
                     id="pin-input"
                     type="password"
@@ -289,7 +291,7 @@ export default function Home() {
               ) : (
                 <button type="button" className="text-btn" onClick={() => setShowPin(true)}>
                   <Lock size={14} aria-hidden="true" />
-                  <span>הוסף קוד PIN</span>
+                  <span>{t('הוסף קוד PIN')}</span>
                 </button>
               )}
 
@@ -299,7 +301,7 @@ export default function Home() {
                   checked={autoEnter}
                   onChange={(e) => setAutoEnter(e.target.checked)}
                 />
-                <span>התחבר אוטומטית בפתיחה</span>
+                <span>{t('התחבר אוטומטית בפתיחה')}</span>
               </label>
 
               <label className="checkbox-row consent-gate-box">
@@ -312,7 +314,8 @@ export default function Home() {
                   }}
                 />
                 <span>
-                  <strong>הצהרת שימוש חוקי (חוק האזנת סתר וחוק הגנת הפרטיות):</strong> אני מצהיר/ה שהניטור מתבצע בביתי הפרטי לניטור חיית המחמד בלבד, ובידיעת כל בני הבית.
+                  <strong>{t('הצהרת שימוש חוקי (חוק האזנת סתר וחוק הגנת הפרטיות):')}</strong>{' '}
+                  {t('אני מצהיר/ה שהניטור מתבצע בביתי הפרטי לניטור חיית המחמד בלבד, ובידיעת כל בני הבית.')}
                 </span>
               </label>
 
@@ -323,13 +326,13 @@ export default function Home() {
               )}
 
               <button type="button" className="btn btn-secondary full" onClick={() => enterLegacy()}>
-                <span>היכנס במצב ישיר</span>
+                <span>{t('היכנס במצב ישיר')}</span>
                 <ArrowLeft size={17} aria-hidden="true" />
               </button>
 
               <button type="button" className="btn btn-secondary full" onClick={() => setShowQr(true)}>
                 <QrCode size={17} aria-hidden="true" />
-                <span>הצג קוד QR</span>
+                <span>{t('הצג קוד QR')}</span>
               </button>
             </>
           )}

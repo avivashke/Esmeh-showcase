@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import QRCode from 'qrcode'
 import { Check, Copy, Share2, X } from 'lucide-react'
 import { buildViewerPairingUrl } from '../lib/storage'
+import { useI18n } from '../lib/i18n'
 
 interface Props {
   room: string
@@ -11,6 +12,7 @@ interface Props {
 }
 
 export default function QrModal({ room, pin, ntfyTopic, onClose }: Props) {
+  const { t } = useI18n()
   const [qrDataUrl, setQrDataUrl] = useState('')
   const [copied, setCopied] = useState(false)
   const closeBtnRef = useRef<HTMLButtonElement>(null)
@@ -71,10 +73,10 @@ export default function QrModal({ room, pin, ntfyTopic, onClose }: Props) {
   }
 
   const shareLink = async () => {
-    const text = `קישור חיבור ישיר למצלמת הכלבה (Esmeh) — חדר ${room}`
+    const text = `${t('קישור חיבור ישיר למצלמת הכלבה (Esmeh) — חדר')} ${room}`
     if (navigator.share) {
       try {
-        await navigator.share({ title: 'Esmeh — מצלמת הכלבה', text, url: pairingUrl })
+        await navigator.share({ title: t('Esmeh — מצלמת הכלבה'), text, url: pairingUrl })
         return
       } catch {
         // user cancelled
@@ -94,34 +96,34 @@ export default function QrModal({ room, pin, ntfyTopic, onClose }: Props) {
     >
       <div ref={cardRef} className="modal-card" onClick={(e) => e.stopPropagation()}>
         <div className="modal-header">
-          <h2 id="qr-modal-title">חיבור טלפון בקליק (QR)</h2>
-          <button ref={closeBtnRef} type="button" className="icon-btn ghost" onClick={onClose} aria-label="סגור חלון QR">
+          <h2 id="qr-modal-title">{t('חיבור טלפון בקליק (QR)')}</h2>
+          <button ref={closeBtnRef} type="button" className="icon-btn ghost" onClick={onClose} aria-label={t('סגור חלון QR')}>
             <X size={18} aria-hidden="true" />
           </button>
         </div>
 
         <p className="muted">
-          סרוק מהאייפון או מהסמסונג עם המצלמה הרגילה — הטלפון ייכנס ישירות לשידור וישמור את החיבור אוטומטית.
+          {t('סרוק מהאייפון או מהסמסונג עם המצלמה הרגילה — הטלפון ייכנס ישירות לשידור וישמור את החיבור אוטומטית.')}
         </p>
 
         <div className="qr-box">
-          {qrDataUrl ? <img src={qrDataUrl} alt="קוד QR לחיבור הטלפון" /> : <div className="qr-placeholder">טוען קוד…</div>}
+          {qrDataUrl ? <img src={qrDataUrl} alt={t('קוד QR לחיבור הטלפון')} /> : <div className="qr-placeholder">{t('טוען קוד…')}</div>}
         </div>
 
         <div className="room-code-pill">
-          <span>קוד חדר:</span>
+          <span>{t('קוד חדר:')}</span>
           <strong>{room}</strong>
-          {pin && <span className="pill-sub">• PIN מופעל</span>}
+          {pin && <span className="pill-sub">{t('• PIN מופעל')}</span>}
         </div>
 
         <div className="modal-actions">
           <button type="button" className="btn btn-accent full" onClick={shareLink}>
             <Share2 size={16} aria-hidden="true" />
-            <span>שלח לוואטסאפ / שתף קישור</span>
+            <span>{t('שלח לוואטסאפ / שתף קישור')}</span>
           </button>
           <button type="button" className="btn btn-secondary full" onClick={copyLink}>
             {copied ? <Check size={16} aria-hidden="true" /> : <Copy size={16} aria-hidden="true" />}
-            <span>{copied ? 'הקישור הועתק!' : 'העתק קישור ישיר'}</span>
+            <span>{copied ? t('הקישור הועתק!') : t('העתק קישור ישיר')}</span>
           </button>
         </div>
       </div>

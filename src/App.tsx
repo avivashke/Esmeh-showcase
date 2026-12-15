@@ -10,15 +10,25 @@ import BrainDashboard from './pages/BrainDashboard'
 import Login from './pages/Login'
 import AccessibilityWidget from './components/AccessibilityWidget'
 import { EsmehLegalDoc, LegalComplianceModal, PrivacyConsentBanner } from './components/LegalCompliance'
+import { LangProvider, LanguageSwitcher, useI18n } from './lib/i18n'
 
 export default function App() {
+  return (
+    <LangProvider>
+      <AppInner />
+    </LangProvider>
+  )
+}
+
+function AppInner() {
+  const { t } = useI18n()
   const [legalDoc, setLegalDoc] = useState<EsmehLegalDoc>(null)
   const [a11yOpen, setA11yOpen] = useState(false)
 
   return (
     <>
       <a href="#main-content" className="skip-link">
-        דלג לתוכן הראשי
+        {t('דלג לתוכן הראשי')}
       </a>
 
       <Routes>
@@ -33,25 +43,27 @@ export default function App() {
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
 
-      <footer className="legal-footer" aria-label="קישורים משפטיים ונגישות">
+      <footer className="legal-footer" aria-label={t('קישורים משפטיים ונגישות')}>
         <p className="muted small">
-          ניטור חיות מחמד בבית פרטי בלבד (חוק האזנת סתר תשל״ט-1979 וחוק הגנת הפרטיות תיקון 13)
+          {t('ניטור חיות מחמד בבית פרטי בלבד (חוק האזנת סתר תשל״ט-1979 וחוק הגנת הפרטיות תיקון 13)')}
         </p>
-        <nav aria-label="ניווט משפטי ונגישות" className="legal-footer-links">
+        <nav aria-label={t('ניווט משפטי ונגישות')} className="legal-footer-links">
           <button type="button" className="inline-link-btn" onClick={() => setA11yOpen(true)}>
-            תפריט נגישות
+            {t('תפריט נגישות')}
           </button>
           <button type="button" className="inline-link-btn" onClick={() => setLegalDoc('accessibility')}>
-            הצהרת נגישות (ת״י 5568)
+            {t('הצהרת נגישות (ת״י 5568)')}
           </button>
           <button type="button" className="inline-link-btn" onClick={() => setLegalDoc('privacy')}>
-            מדיניות פרטיות (תיקון 13)
+            {t('מדיניות פרטיות (תיקון 13)')}
           </button>
           <button type="button" className="inline-link-btn" onClick={() => setLegalDoc('terms')}>
-            תנאי שימוש וגילוי ניטור
+            {t('תנאי שימוש וגילוי ניטור')}
           </button>
         </nav>
       </footer>
+
+      <LanguageSwitcher />
 
       <AccessibilityWidget
         externalOpen={a11yOpen}

@@ -53,6 +53,8 @@ export interface BrainConfig {
   deterrent_trigger: 'sofa' | 'frame'
   tablet_volume_boost: number
   show_ai_overlay: boolean
+  audio_alert_enabled: boolean
+  audio_alert_sensitivity: 'low' | 'medium' | 'high'
   ntfy_topic: string
   room_pin: string
   dog_name: string

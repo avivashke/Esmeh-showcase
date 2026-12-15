@@ -50,7 +50,7 @@
   <text x="604" y="180" fill="#94a3b8" font-family="system-ui, sans-serif" font-size="12">• Triggers: Sofa Polygon + Margin OR Full Frame</text>
   <text x="604" y="202" fill="#94a3b8" font-family="system-ui, sans-serif" font-size="12">• Live "Try Now" test (10s auto-stop in loop)</text>
   <text x="604" y="224" fill="#94a3b8" font-family="system-ui, sans-serif" font-size="12">• Auto-pauses for humans &amp; live Talk-Back</text>
-  <text x="604" y="244" fill="#4ade80" font-family="system-ui, sans-serif" font-size="12" font-weight="600">• Bilingual Mobile PWA (Hebrew + Spanish)</text>
+  <text x="604" y="244" fill="#4ade80" font-family="system-ui, sans-serif" font-size="12" font-weight="600">• Trilingual PWA (Hebrew / Spanish / English)</text>
 
   <rect x="584" y="272" width="352" height="150" rx="14" fill="#132038" stroke="#243554"/>
   <text x="604" y="300" fill="#f8fafc" font-family="system-ui, sans-serif" font-size="14" font-weight="700">Defense-in-Depth Security</text>

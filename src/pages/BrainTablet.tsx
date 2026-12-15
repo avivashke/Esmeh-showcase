@@ -27,6 +27,7 @@ import {
   startPcmMicCapture
 } from '../lib/brainApi'
 import { WakeLockManager } from '../lib/wakeLock'
+import { useI18n } from '../lib/i18n'
 
 async function openTabletCamera(facingMode: 'environment' | 'user'): Promise<MediaStream> {
   const attempts: MediaStreamConstraints[] = [
@@ -63,6 +64,7 @@ function cameraErrorMessage(err: unknown): string {
 export default function BrainTablet() {
   const [params] = useSearchParams()
   const nav = useNavigate()
+  const { t, locale } = useI18n()
 
   const urlBrain = params.get('brain')
   const urlPin = params.get('pin')
@@ -92,6 +94,8 @@ export default function BrainTablet() {
   const [facingMode, setFacingMode] = useState<'environment' | 'user'>('environment')
   const [dimmed, setDimmed] = useState(false)
   const [hasWakeLock, setHasWakeLock] = useState(false)
+  const [micOk, setMicOk] = useState<boolean | null>(null)
+  const [micError, setMicError] = useState<string | null>(null)
   const [torchSupported, setTorchSupported] = useState(false)
   const [flashActive, setFlashActive] = useState(false)
   const [screenFlashOn, setScreenFlashOn] = useState(false)
@@ -104,7 +108,7 @@ export default function BrainTablet() {
   const [sendState, setSendState] = useState('ממתין')
   const [battery, setBattery] = useState<{ level?: number; charging?: boolean }>({})
   const [clock, setClock] = useState(() =>
-    new Date().toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' })
+    new Date().toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' })
   )
 
   const videoRef = useRef<HTMLVideoElement>(null)
@@ -125,11 +129,11 @@ export default function BrainTablet() {
   }, [urlBrain, urlPin])
 
   useEffect(() => {
-    const t = window.setInterval(() => {
-      setClock(new Date().toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' }))
+    const timer = window.setInterval(() => {
+      setClock(new Date().toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' }))
     }, 15000)
-    return () => window.clearInterval(t)
-  }, [])
+    return () => window.clearInterval(timer)
+  }, [locale])
 
   useEffect(() => {
     const navAny = navigator as Navigator & {
@@ -237,7 +241,8 @@ export default function BrainTablet() {
       const ctx = player.getContext()
       const gain = player.getGainNode()
       if (ctx && ctx.state === 'suspended') {
-        await ctx.resume().catch(() => {})
+        // Android may need a touch to wake audio; do not wait forever.
+        await Promise.race([ctx.resume().catch(() => {}), new Promise((r) => setTimeout(r, 250))])
       }
 
       setPlayingClipName(clipName)
@@ -263,20 +268,23 @@ export default function BrainTablet() {
         const contentType = res.headers.get('content-type') || 'audio/wav'
         const arrBuf = await res.arrayBuffer()
 
-        // Primary path: Web Audio API (supports >100% GainNode software volume boost)
-        if (ctx && gain) {
+        // Primary path: Web Audio API (supports >100% GainNode software volume boost).
+        // A suspended AudioContext plays silently, so use the media element in that case.
+        if (ctx && gain && ctx.state === 'running') {
           try {
             const decoded = await ctx.decodeAudioData(arrBuf.slice(0))
-            const src = ctx.createBufferSource()
-            src.buffer = decoded
-            src.connect(gain)
-            activeClipSourceRef.current = src
-            src.onended = () => {
-              activeClipSourceRef.current = null
-              notifyFinished()
+            if (ctx.state === 'running') {
+              const src = ctx.createBufferSource()
+              src.buffer = decoded
+              src.connect(gain)
+              activeClipSourceRef.current = src
+              src.onended = () => {
+                activeClipSourceRef.current = null
+                notifyFinished()
+              }
+              src.start(0)
+              return
             }
-            src.start(0)
-            return
           } catch {
             // Fall back to HTMLAudioElement below (handles iPhone M4A/AAC/MP3/WebM on Android 10/11)
           }
@@ -285,6 +293,7 @@ export default function BrainTablet() {
         const blobUrl = URL.createObjectURL(new Blob([arrBuf], { type: contentType }))
         const audio = new Audio(blobUrl)
         audio.volume = 1.0
+        audio.setAttribute('playsinline', 'true')
         activeAudioElRef.current = audio
         audio.onended = () => {
           URL.revokeObjectURL(blobUrl)
@@ -298,7 +307,14 @@ export default function BrainTablet() {
         }
         await audio.play()
       } catch (err) {
-        notifyError(err instanceof Error ? err.message : String(err))
+        const errName = err instanceof Error ? err.name : ''
+        notifyError(
+          errName === 'NotAllowedError'
+            ? 'הדפדפן חסם ניגון אוטומטי — גע במסך הטאבלט פעם אחת כדי לאפשר קול'
+            : err instanceof Error
+              ? err.message
+              : String(err)
+        )
       }
     },
     [pin, stopCurrentClip]
@@ -363,8 +379,17 @@ export default function BrainTablet() {
             wsRef.current.send(chunk)
           }
         })
-      } catch {
-        // Camera-only still works
+        setMicOk(true)
+        setMicError(null)
+      } catch (err) {
+        // Camera-only still works, but the room sound is then silent.
+        setMicOk(false)
+        const denied = err instanceof Error && (err.name === 'NotAllowedError' || err.name === 'SecurityError')
+        setMicError(
+          denied
+            ? 'המיקרופון חסום בטאבלט — אשר הרשאת מיקרופון לאתר בדפדפן (⋮ ← הגדרות אתר ← הרשאות ← מיקרופון) ואז לחץ שוב על הפעל טאבלט'
+            : 'המיקרופון בטאבלט לא זמין — שמע הבית והתראות הקול לא יעבדו'
+        )
       }
 
       let reconnectTimer: number | null = null
@@ -606,12 +631,17 @@ export default function BrainTablet() {
     }
   }, [stopCurrentClip])
 
+  const offlinePrefix = 'אין חיבור למוח — מנסה שוב בכתובת '
+  const shownStatus = status.startsWith(offlinePrefix)
+    ? `${t('אין חיבור למוח — מנסה שוב בכתובת')} ${status.slice(offlinePrefix.length)}`
+    : t(status)
+
   return (
     <div className="page device-page">
       {/* Screen-Flash fallback overlay when hardware LED torch isn't available on the tablet */}
       {screenFlashOn && (
         <div className="screen-flash-overlay">
-          <span>🔦 תאורת פלאש פעילה לצילום בחושך</span>
+          <span>🔦 {t('תאורת פלאש פעילה לצילום בחושך')}</span>
           <button
             type="button"
             className="screen-flash-close"
@@ -624,7 +654,7 @@ export default function BrainTablet() {
             }}
           >
             <Flashlight size={18} />
-            <span>כבה פלאש</span>
+            <span>{t('כבה פלאש')}</span>
           </button>
         </div>
       )}
@@ -635,39 +665,39 @@ export default function BrainTablet() {
             <div className="dim-clock">{clock}</div>
             <div className="dim-status">
               <span className="pulse-dot" />
-              <span>טאבלט מחובר למוח באסוס • רמקול + פלאש אוטומטי מוכנים</span>
+              <span>{t('טאבלט מחובר למוח באסוס • רמקול + פלאש אוטומטי מוכנים')}</span>
             </div>
             {flashActive && (
               <div className="dim-talking">
                 <Flashlight size={22} />
-                <span>🔦 פלאש דולק (זוהה תנועה בספות)</span>
+                <span>{t('🔦 פלאש דולק (זוהה תנועה בספות)')}</span>
               </div>
             )}
             {playingClipName && (
               <div className="dim-talking">
                 <Volume2 size={22} />
-                <span>משמיע לבויקה/אסמה: {playingClipName}</span>
+                <span>{t('משמיע לבויקה/אסמה:')} {playingClipName}</span>
               </div>
             )}
             {talkingSpeaker && (
               <div className="dim-talking">
                 <Volume2 size={22} />
-                <span>{talkingSpeaker} מדבר/ת עכשיו בלייב…</span>
+                <span>{talkingSpeaker} {t('מדבר/ת עכשיו בלייב…')}</span>
               </div>
             )}
-            <p className="dim-hint">גע בכל מקום במסך להארה</p>
+            <p className="dim-hint">{t('גע בכל מקום במסך להארה')}</p>
           </div>
         </div>
       )}
 
       <header className="topbar">
         <div className="topbar-right">
-          <button className="icon-btn ghost" onClick={() => nav('/?setup=1')} title="מסך ראשי">
+          <button className="icon-btn ghost" onClick={() => nav('/?setup=1')} title={t('מסך ראשי')}>
             <HomeIcon size={18} />
           </button>
           <div>
-            <h2>טאבלט — מצלמה, פלאש ורמקול</h2>
-            <span className="subline">מחובר למוח במחשב אסוס</span>
+            <h2>{t('טאבלט — מצלמה, פלאש ורמקול')}</h2>
+            <span className="subline">{t('מחובר למוח במחשב אסוס')}</span>
           </div>
         </div>
         <div className="topbar-left">
@@ -679,7 +709,7 @@ export default function BrainTablet() {
           )}
           <span className={`pill ${wsConnected ? 'pill-ok' : 'pill-warn'}`}>
             <Wifi size={14} />
-            <span>{wsConnected ? 'מחובר' : 'ממתין'}</span>
+            <span>{wsConnected ? t('מחובר') : t('ממתין')}</span>
           </span>
         </div>
       </header>
@@ -689,19 +719,19 @@ export default function BrainTablet() {
           <div className="start-icon">
             <Camera size={38} />
           </div>
-          <h3>הפעלת עמדת הטאבלט (מצלמה + פלאש + רמקול)</h3>
+          <h3>{t('הפעלת עמדת הטאבלט (מצלמה + פלאש + רמקול)')}</h3>
           <p className="muted">
-            העלה את עוצמת המדיה בטאבלט ל-100% (פול ווליום) ולחץ למטה. כשהמוח מזהה תנועה של בויקה או אסמה בספות בחושך, הטאבלט ידליק אוטומטית את הפלאש (או תאורת מסך חזקה אם אין פלאש אחורי)!
+            {t('העלה את עוצמת המדיה בטאבלט ל-100% (פול ווליום) ולחץ למטה. כשהמוח מזהה תנועה של בויקה או אסמה בספות בחושך, הטאבלט ידליק אוטומטית את הפלאש (או תאורת מסך חזקה אם אין פלאש אחורי)!')}
           </p>
           {errorMsg && (
             <div className="error-box">
               <AlertTriangle size={16} />
-              <span>{errorMsg}</span>
+              <span>{t(errorMsg)}</span>
             </div>
           )}
           <button className="btn btn-accent btn-lg full" onClick={() => void startTablet()}>
             <Play size={20} />
-            <span>הפעל טאבלט (מצלמה + פלאש + רמקול)</span>
+            <span>{t('הפעל טאבלט (מצלמה + פלאש + רמקול)')}</span>
           </button>
         </div>
       ) : (
@@ -711,17 +741,18 @@ export default function BrainTablet() {
             <div className="video-hud-top">
               <span className={`hud-pill ${wsConnected ? 'live' : ''}`}>
                 {wsConnected && <span className="pulse-dot" />}
-                <span>{wsConnected ? 'משדר למוח באסוס' : 'אין חיבור למוח — המצלמה לא מגיעה לטלפונים'}</span>
+                <span>{wsConnected ? t('משדר למוח באסוס') : t('אין חיבור למוח — המצלמה לא מגיעה לטלפונים')}</span>
               </span>
               {started && (
                 <span className="hud-pill">
-                  📤 {sendState} · נשלחו {sentFrames}
-                  {brainFrames !== null ? ` · המוח קיבל ${brainFrames}` : ''}
+                  📤 {t(sendState)} · {t('נשלחו')} {sentFrames}
+                  {brainFrames !== null ? ` · ${t('המוח קיבל')} ${brainFrames}` : ''}
                 </span>
               )}
-              {torchSupported && <span className="hud-pill">🔦 פלאש LED זמין</span>}
-              {flashActive && <span className="hud-pill live">🔦 פלאש דולק!</span>}
-              {hasWakeLock && <span className="hud-pill">מסך ער</span>}
+              {torchSupported && <span className="hud-pill">{t('🔦 פלאש LED זמין')}</span>}
+              {micOk === true && <span className="hud-pill">{t('🎤 מיקרופון פועל')}</span>}
+              {flashActive && <span className="hud-pill live">{t('🔦 פלאש דולק!')}</span>}
+              {hasWakeLock && <span className="hud-pill">{t('מסך ער')}</span>}
             </div>
 
             {(playingClipName || talkingSpeaker) && (
@@ -729,12 +760,19 @@ export default function BrainTablet() {
                 <Volume2 size={22} />
                 <span>
                   {talkingSpeaker
-                    ? `${talkingSpeaker} מדבר/ת בלייב מהטלפון…`
-                    : `🔊 משמיע בפול ווליום: ${playingClipName}`}
+                    ? `${talkingSpeaker} ${t('מדבר/ת בלייב מהטלפון…')}`
+                    : `${t('🔊 משמיע בפול ווליום:')} ${playingClipName}`}
                 </span>
               </div>
             )}
           </div>
+
+          {micError && (
+            <div className="error-box">
+              <AlertTriangle size={16} />
+              <span>{t(micError)}</span>
+            </div>
+          )}
 
           <div className="control-strip">
             <button
@@ -742,24 +780,36 @@ export default function BrainTablet() {
               onClick={() => void flipCamera(facingMode === 'environment' ? 'user' : 'environment')}
             >
               <RefreshCw size={18} />
-              <span>{facingMode === 'environment' ? 'מצלמה אחורית' : 'מצלמה קדמית'}</span>
+              <span>{facingMode === 'environment' ? t('מצלמה אחורית') : t('מצלמה קדמית')}</span>
             </button>
             <button
               className={`ctrl-btn ${flashActive ? 'warn-outline' : ''}`}
               onClick={() => void applyFlashState(!flashActive, true)}
             >
               <Flashlight size={18} />
-              <span>{flashActive ? 'כבה פלאש' : 'בדוק פלאש'}</span>
+              <span>{flashActive ? t('כבה פלאש') : t('בדוק פלאש')}</span>
+            </button>
+            <button
+              className="ctrl-btn"
+              onClick={() => {
+                pcmPlayerRef.current?.resume()
+                if (wsRef.current?.readyState === WebSocket.OPEN) {
+                  wsRef.current.send(JSON.stringify({ type: 'test-sound' }))
+                }
+              }}
+            >
+              <Volume2 size={18} />
+              <span>{t('בדוק קול')}</span>
             </button>
             <button className="ctrl-btn accent-outline" onClick={() => setDimmed((d) => !d)}>
               {dimmed ? <Sun size={18} /> : <Moon size={18} />}
-              <span>מסך כהה</span>
+              <span>{t('מסך כהה')}</span>
             </button>
           </div>
         </>
       )}
 
-      <p className="status-footer">{status}</p>
+      <p className="status-footer">{shownStatus}</p>
     </div>
   )
 }

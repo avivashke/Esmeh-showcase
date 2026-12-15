@@ -21,8 +21,14 @@
   - Low-latency 16 kHz Int16 PCM WebSocket streaming for listening to the room and live Push-to-Talk / Hands-Free talk-back (automatically pauses automated clips when a human speaks).
 - **Motion-Triggered Compressed Recording & Cloud Sync** (`brain/recorder.py`):
   - Pre/post-motion ring buffer encoded into compressed MP4 clips with optional Google Drive sync.
-- **Bilingual Mobile PWA**:
-  - Installable Progressive Web App with instant Hebrew (`RTL`) and Spanish (`LTR`) switching (`src/lib/i18nEs.ts`).
+- **Cry & Loud-Noise Alerts from the Tablet Microphone** (`brain/audio_monitor.py`):
+  - Server-side spectral detector listens to the 16 kHz room PCM stream, looks for sustained crying/whining or loud noise, and triggers the same event, `ntfy` push, and phone chime/browser notification pipeline as the deterrent. Sensitivity is configurable from the phone and PC UI.
+- **Home Sound & Speaker Check**:
+  - PC dashboard "Listen Home" streams room audio, the phone shows live tablet microphone status, and the tablet has a "Check Sound" button that plays the active clip at full volume to verify the speaker.
+- **Single-Use Per-Device Invites**:
+  - Each phone or tablet is paired with its own named invite link/QR (for example "Yuli's iPhone") and has a personal password, so one device can be revoked without affecting the others.
+- **Trilingual Mobile PWA (Hebrew / Spanish / English)**:
+  - Installable Progressive Web App with a global floating language button (`עב / ES / EN`) shown on every screen, persisted in `localStorage` and overridable with `?lang=es|en` (`src/lib/i18n.tsx`, `src/lib/i18nEs.ts`, `src/lib/i18nExtra.ts`). Hebrew renders `RTL`; Spanish and English render `LTR`. Invites named Yuli start in Spanish automatically until the user picks another language.
 
 ---
 
@@ -79,7 +85,7 @@ python3 -m uvicorn brain.server:app --host 127.0.0.1 --port 8000
 
 Then open **<http://127.0.0.1:8000/login>**, sign in with `DemoPassword123!`, and explore:
 - `/brain-pc` — Local control center, live synthetic camera stream, Sofa Zone Editor, and Device Management.
-- `/brain-viewer` — Mobile phone viewer (supports Hebrew & Spanish toggle, Voice Deterrent "Try Now", Motion Clips, and Settings).
+- `/brain-viewer` — Mobile phone viewer (global Hebrew / Spanish / English switch, Favorite Places map, Voice Deterrent "Try Now", Motion Clips, room audio alerts, and Settings).
 
 ---
 

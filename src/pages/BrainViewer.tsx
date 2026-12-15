@@ -15,6 +15,7 @@ import {
   Film,
   Flashlight,
   Home as HomeIcon,
+  MapPin,
   Maximize2,
   Mic,
   MicOff,
@@ -33,6 +34,7 @@ import {
 import AutomationPanel from '../components/AutomationPanel'
 import InstallBanner from '../components/InstallBanner'
 import DeviceManager from '../components/DeviceManager'
+import FavoriteMap from '../components/FavoriteMap'
 import SofaZoneEditor from '../components/SofaZoneEditor'
 import {
   BIN_ROOM_AUDIO,
@@ -54,10 +56,11 @@ import {
   saveViewerName,
   startPcmMicCapture
 } from '../lib/brainApi'
-import { playAlertChime, showBrowserNotification } from '../lib/notify'
-import { makeEventT, makeT } from '../lib/i18nEs'
+import { playAlertChime, requestNotificationPermission, showBrowserNotification } from '../lib/notify'
+import { makeT } from '../lib/i18nEs'
+import { useI18n } from '../lib/i18n'
 
-type ActiveTab = 'recordings' | 'clips' | 'zones' | 'events'
+type ActiveTab = 'recordings' | 'clips' | 'zones' | 'events' | 'map'
 
 export default function BrainViewer() {
   const [params] = useSearchParams()
@@ -71,26 +74,16 @@ export default function BrainViewer() {
   const [pin] = useState(() => (urlPin !== null ? urlPin : getSavedBrainPin()))
   const [viewerName, setViewerName] = useState(() => urlName || getSavedViewerName())
 
-  // Yuli's interface is in Spanish: ?lang=es, or the viewer name is Yuli.
-  // The name switch (Aviv / Yuli) changes the language too, without a page reload.
-  const urlLang = params.get('lang')
-  const [lang, setLang] = useState<'he' | 'es'>(() => {
-    if (urlLang === 'es' || urlLang === 'he') return urlLang
-    return (urlName || getSavedViewerName()) === 'יולי' ? 'es' : 'he'
-  })
+  // The language button in every screen controls the interface language.
+  const { lang, t: tr, trEvent, locale } = useI18n()
 
   const switchViewer = (next: string) => {
     setViewerName(next)
     saveViewerName(next)
-    setLang(next === 'יולי' ? 'es' : 'he')
-    const nextParams = new URLSearchParams(params)
+    const nextParams = new URLSearchParams(window.location.search)
     nextParams.set('name', next)
-    nextParams.set('lang', next === 'יולי' ? 'es' : 'he')
     nav({ search: nextParams.toString() }, { replace: true })
   }
-  const tr = makeT(lang)
-  const trEvent = makeEventT(lang)
-  const locale = lang === 'es' ? 'es-ES' : 'he-IL'
 
   const [status, setStatus] = useState<BrainStatus | null>(null)
   const [events, setEvents] = useState<BrainEvent[]>([])
@@ -113,11 +106,10 @@ export default function BrainViewer() {
 
   // Keep the pre-filled clip name in the current language, unless the user typed their own text.
   useEffect(() => {
-    setRecName((cur) =>
-      cur.trim() === makeT('he')('בויקה! אסמה! רדו מהספה!') || cur.trim() === makeT('es')('בויקה! אסמה! רדו מהספה!')
-        ? makeT(lang)('בויקה! אסמה! רדו מהספה!')
-        : cur
-    )
+    const key = 'בויקה! אסמה! רדו מהספה!'
+    const defaults = [makeT('he')(key), makeT('es')(key), makeT('en')(key)]
+    setRecName((cur) => (defaults.includes(cur.trim()) ? tr(key) : cur))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [lang])
   const [isRecordingClip, setIsRecordingClip] = useState(false)
   const [uploadingClip, setUploadingClip] = useState(false)
@@ -199,7 +191,7 @@ export default function BrainViewer() {
             setEvents(msg.events)
           } else if (msg.type === 'event' && msg.event) {
             setEvents((prev) => [msg.event!, ...prev].slice(0, 60))
-            if (msg.event.kind === 'sofa_alert') {
+            if (msg.event.kind === 'sofa_alert' || msg.event.kind.startsWith('audio_')) {
               playAlertChime()
               showBrowserNotification(`Esmeh — ${trEvent(msg.event.title)}`, trEvent(msg.event.detail))
             }
@@ -249,6 +241,10 @@ export default function BrainViewer() {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [brainBase, pin, viewerName])
+
+  const [notifPerm, setNotifPerm] = useState<string>(() =>
+    typeof Notification !== 'undefined' ? Notification.permission : 'unsupported'
+  )
 
   const toggleListening = () => {
     const next = !listening
@@ -349,6 +345,15 @@ export default function BrainViewer() {
     }
   }
 
+  const refreshStatus = async () => {
+    try {
+      const s = await brainFetch<BrainStatus>(brainBase, '/api/brain/status', {}, pin)
+      setStatus(s)
+    } catch {
+      // ignore transient errors (WebSocket keeps the state fresh as well)
+    }
+  }
+
   const patchConfig = async (patch: Record<string, unknown>) => {
     try {
       await brainFetch(
@@ -361,8 +366,10 @@ export default function BrainViewer() {
         },
         pin
       )
+      await refreshStatus()
     } catch (err) {
       setErrorMsg(String(err))
+      throw err
     }
   }
 
@@ -765,6 +772,10 @@ export default function BrainViewer() {
           <button className={activeTab === 'events' ? 'active' : ''} onClick={() => setActiveTab('events')}>
             {tr('יומן')} ({events.length})
           </button>
+          <button className={activeTab === 'map' ? 'active' : ''} onClick={() => setActiveTab('map')}>
+            <MapPin size={13} style={{ verticalAlign: 'middle', marginLeft: 3 }} />
+            {tr('מפה')}
+          </button>
         </div>
 
         {/* Tab 1: Unified Automation + Voice Deterrent Recordings */}
@@ -776,6 +787,7 @@ export default function BrainViewer() {
               pin={pin}
               lang={lang}
               onPatchConfig={patchConfig}
+              onRefresh={refreshStatus}
             />
 
             <div style={{ borderTop: '1px solid var(--card-border)', paddingTop: 14, marginTop: 10 }}>
@@ -1140,10 +1152,28 @@ export default function BrainViewer() {
         )}
 
         {/* Tab 4: Events Log */}
+        {/* Tab 5: Favorite places map (Israel) */}
+        {activeTab === 'map' && (
+          <div className="card">
+            <FavoriteMap lang={lang} />
+          </div>
+        )}
+
         {activeTab === 'events' && (
           <div className="card">
             <div className="alerts-header">
               <h3>{tr('יומן אירועי ספה — בויקה ואסמה')}</h3>
+              {notifPerm !== 'granted' && notifPerm !== 'unsupported' && (
+                <button
+                  type="button"
+                  className="text-btn"
+                  onClick={() => {
+                    void requestNotificationPermission().then(setNotifPerm)
+                  }}
+                >
+                  <span>{tr('אפשר התראות בדפדפן')}</span>
+                </button>
+              )}
               {events.length > 0 && (
                 <button
                   className="text-btn"
