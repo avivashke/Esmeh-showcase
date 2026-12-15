@@ -26,6 +26,7 @@ from starlette.middleware.base import BaseHTTPMiddleware
 
 from .audio_library import add_recording, delete_recording, ensure_builtin_recordings, get_enabled_sequence
 from .auth import COOKIE_NAME, AuthManager
+from .boyka_matcher import BoykaVisualMatcher
 from .camera_gopro import GoProCameraManager, scan_local_cameras
 from .config import BrainConfig, CLIPS_DIR, DATA_DIR, RECORDINGS_DIR, load_config, save_config, update_config
 from .detector import (
@@ -276,8 +277,12 @@ class BrainHub:
         ensure_builtin_recordings(self.cfg)
         self.start_hardware = start_hardware
         self.auth = AuthManager(data_dir=self.data_dir)
+        self.boyka_matcher = BoykaVisualMatcher(data_dir=self.data_dir)
         self.gopro = GoProCameraManager(self.cfg.gopro_source)
-        self.detector = SofaDogDetector()
+        self.detector = SofaDogDetector(
+            model_name=getattr(self.cfg, "ai_model", "yolov8s.pt"),
+            boyka_matcher=self.boyka_matcher,
+        )
         self.fsm = DeterrentStateMachine()
         self.recorder = MotionRecordingManager()
         self.tunnel = TunnelManager(int(os.environ.get("ESMEH_PORT", "8000")), data_dir=self.data_dir)
@@ -292,6 +297,7 @@ class BrainHub:
         self._tablet_total_frames: int = 0
         self._tablet_fps_ts: float = time.time()
         self.tablet_telemetry: dict[str, Any] = {}
+        self.tablet_playback_error: str = ""
 
         # Tablet flashlight / torch trigger state
         self.flash_active: bool = False
@@ -417,6 +423,16 @@ class BrainHub:
         )
         port = int(os.environ.get("ESMEH_PORT", "8000"))
 
+        suppressed = self.fsm.last_suppressed_reason
+        if not suppressed and not self.cfg.auto_deterrent_enabled:
+            suppressed = "auto-disabled"
+        elif not suppressed and str(self.cfg.entry_mode) == "off":
+            suppressed = "entry-off"
+        elif not suppressed and not get_enabled_sequence(self.cfg):
+            suppressed = "no-enabled-recordings"
+        elif not suppressed and not tablet_online:
+            suppressed = "tablet-disconnected"
+
         return {
             "ok": True,
             "mode": "local-brain",
@@ -425,6 +441,7 @@ class BrainHub:
             "public_url": self.tunnel.public_url or "",
             "tunnel_status": self.tunnel.status,
             "ai_engine": self.detector.engine,
+            "boyka_profile": self.boyka_matcher.get_summary(),
             "cameras": {
                 "gopro": {
                     **gopro_info,
@@ -441,6 +458,7 @@ class BrainHub:
                     "recording": self.recording_flags["tablet"],
                     "flash_active": self.flash_active,
                     "manual_flash_on": self.manual_flash_on,
+                    "playback_error": self.tablet_playback_error,
                     "telemetry": self.tablet_telemetry,
                 },
             },
@@ -455,7 +473,9 @@ class BrainHub:
                 "test_active": self.test_active,
                 "test_mode": self.test_mode,
                 "current_recording_id": self.test_recording_id or self.fsm.current_recording_id,
-                "suppressed_reason": self.fsm.last_suppressed_reason,
+                "suppressed_reason": suppressed,
+                "last_auto_trigger_at": self.fsm.last_auto_trigger_at,
+                "last_auto_trigger_name": self.fsm.last_auto_trigger_name,
                 "talk_back_active": self.fsm.talk_back_active,
                 "active_talker": self.active_talker_name,
             },
@@ -681,6 +701,63 @@ class BrainHub:
             evt = self._add_event("stopped", "ההשמעה האוטומטית נעצרה", f"סיבה: {reason}")
             await self.broadcast_viewers({"type": "event", "event": evt})
         await self.broadcast_state()
+
+    async def simulate_zone_entry(self) -> dict[str, Any]:
+        """
+        Runs a real end-to-end green-zone entry through DeterrentStateMachine and triggers
+        the exact same automatic tablet playback path used when Boyka enters the sofa zone.
+        """
+        zone_name = (
+            str(self.cfg.sofa_zones[0].get("name", "הספה"))
+            if self.cfg.sofa_zones
+            else "הספה"
+        )
+        enabled_recs = get_enabled_sequence(self.cfg)
+        sim_analysis = AnalysisResult(
+            engine=self.detector.engine,
+            dog_detected=True,
+            dog_in_violation=True,
+            human_detected=False,
+            violating_zone=zone_name,
+            max_confidence=0.95,
+        )
+        now = time.time()
+        self.fsm.force_stop()
+        self.fsm.tick(sim_analysis, self.cfg, enabled_recs, now=now)
+        action = self.fsm.tick(
+            sim_analysis,
+            self.cfg,
+            enabled_recs,
+            now=now + float(self.cfg.enter_confirm_sec) + 0.1,
+        )
+        if action.kind != "play" or not action.recording:
+            await self.broadcast_state()
+            return {
+                "ok": False,
+                "fsm_state": self.fsm.state,
+                "suppressed_reason": self.fsm.last_suppressed_reason or "not-triggered",
+                "detail": "הטריגר לא הופעל — בדוק שהאוטומציה פעילה, מצב ההשמעה אינו כבוי ויש לפחות הקלטה מסומנת אחת.",
+            }
+
+        self.tablet_playback_error = ""
+        sent = await self.play_recording_on_tablet(action.recording, reason="auto-sofa-sim")
+        if not sent:
+            self.fsm.is_playing = False
+            self.fsm.current_recording_id = None
+        evt = self._add_event(
+            "sofa_alert",
+            f"בדיקת טריגר: {self.cfg.dog_name} נכנסו ל{zone_name}",
+            f"הושמעה אוטומטית ההקלטה: {action.recording.get('name', '')}",
+        )
+        await self.broadcast_viewers({"type": "event", "event": evt})
+        await self.broadcast_state()
+        return {
+            "ok": True,
+            "fsm_state": self.fsm.state,
+            "recording": action.recording,
+            "sent_to_tablet": sent,
+            "zone_name": zone_name,
+        }
 
     async def _ai_loop(self) -> None:
         last_broadcast = 0.0
@@ -1064,6 +1141,71 @@ def create_app(start_hardware: bool = True, data_dir: Path | None = None) -> Fas
             raise HTTPException(status_code=400, detail=res.get("detail", "לא ניתן להפעיל ניסיון"))
         return res
 
+    @app.post("/api/brain/deterrent/simulate-zone-entry")
+    async def api_simulate_zone_entry(pin: str | None = Query(default=None)):
+        check_pin(pin)
+        return await hub.simulate_zone_entry()
+
+    # --- Boyka Visual Reference Profile (boosts Whippet detection accuracy) ---
+    @app.get("/api/brain/boyka-profile")
+    async def api_get_boyka_profile(pin: str | None = Query(default=None)):
+        check_pin(pin)
+        return {"ok": True, "profile": hub.boyka_matcher.get_summary()}
+
+    @app.post("/api/brain/boyka-profile/photos")
+    async def api_upload_boyka_photo(
+        file: UploadFile = File(...),
+        pin: str | None = Query(default=None),
+    ):
+        check_pin(pin)
+        content = await file.read()
+        if not content or len(content) > 15 * 1024 * 1024:
+            raise HTTPException(status_code=400, detail="קובץ תמונה ריק או גדול מדי (מקסימום 15MB)")
+        try:
+            photo = await asyncio.to_thread(
+                hub.boyka_matcher.add_reference_photo,
+                file.filename or "boyka.jpg",
+                content,
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        await hub.broadcast_state()
+        return {"ok": True, "photo": photo, "profile": hub.boyka_matcher.get_summary()}
+
+    @app.post("/api/brain/boyka-profile/capture-live")
+    async def api_capture_boyka_live(pin: str | None = Query(default=None)):
+        check_pin(pin)
+        frame, ts = hub.get_camera_bgr(hub.cfg.sofa_camera)
+        if frame is None or (time.time() - ts) >= 6.0:
+            raise HTTPException(status_code=400, detail="אין תמונה פעילה ממצלמת הספות כרגע")
+        ok, buf = cv2.imencode(".jpg", frame, [int(cv2.IMWRITE_JPEG_QUALITY), 88])
+        if not ok:
+            raise HTTPException(status_code=500, detail="שגיאה בשמירת הפריים")
+        photo = await asyncio.to_thread(
+            hub.boyka_matcher.add_reference_photo,
+            f"live_{int(time.time())}.jpg",
+            buf.tobytes(),
+        )
+        await hub.broadcast_state()
+        return {"ok": True, "photo": photo, "profile": hub.boyka_matcher.get_summary()}
+
+    @app.get("/api/brain/boyka-profile/photos/{filename}")
+    async def api_get_boyka_photo(filename: str, pin: str | None = Query(default=None)):
+        check_pin(pin)
+        target = safe_child_path(hub.boyka_matcher.refs_dir, filename)
+        if not target.is_file():
+            raise HTTPException(status_code=404, detail="תמונה לא נמצאה")
+        return FileResponse(target, media_type="image/jpeg")
+
+    @app.delete("/api/brain/boyka-profile/photos/{filename}")
+    async def api_delete_boyka_photo(filename: str, pin: str | None = Query(default=None)):
+        check_pin(pin)
+        safe_child_path(hub.boyka_matcher.refs_dir, filename)
+        if not hub.boyka_matcher.delete_reference_photo(filename):
+            raise HTTPException(status_code=404, detail="תמונה לא נמצאה")
+        await hub.broadcast_state()
+        return {"ok": True, "profile": hub.boyka_matcher.get_summary()}
+
     @app.post("/api/brain/deterrent/play/{rec_id}")
     async def api_play_recording(rec_id: str, pin: str | None = Query(default=None)):
         check_pin(pin)
@@ -1302,6 +1444,13 @@ def create_app(start_hardware: bool = True, data_dir: Path | None = None) -> Fas
                     if t == "telemetry":
                         hub.tablet_telemetry = parsed.get("data") or {}
                     elif t == "playback-finished":
+                        hub.tablet_playback_error = ""
+                        hub.fsm.notify_playback_finished()
+                        hub._playback_done_event.set()
+                        await hub.broadcast_state()
+                    elif t == "playback-error":
+                        hub.tablet_playback_error = str(parsed.get("error") or "שגיאה בהשמעת שמע בטאבלט")[:180]
+                        logger.warning("Tablet reported playback error: %s", hub.tablet_playback_error)
                         hub.fsm.notify_playback_finished()
                         hub._playback_done_event.set()
                         await hub.broadcast_state()

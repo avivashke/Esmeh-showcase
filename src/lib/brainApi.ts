@@ -40,6 +40,8 @@ export interface BrainConfig {
   auto_deterrent_enabled: boolean
   ignore_when_human_present: boolean
   include_cat_class: boolean
+  boyka_visual_boost?: boolean
+  ai_model?: string
   confidence_threshold: number
   approach_margin_pct: number
   enter_confirm_sec: number
@@ -72,6 +74,19 @@ export interface BrainConfig {
   gdrive_local_sync_dir: string
   sofa_zones: SofaZone[]
   recordings: BrainRecording[]
+}
+
+export interface BoykaRefPhoto {
+  filename: string
+  size_kb: number
+  created_at: number
+}
+
+export interface BoykaProfile {
+  calibrated_brindle_whippet_prior: boolean
+  custom_photos_count: number
+  total_signatures: number
+  photos: BoykaRefPhoto[]
 }
 
 export interface BrainEvent {
@@ -127,6 +142,7 @@ export interface BrainStatus {
   public_url: string
   tunnel_status?: string
   ai_engine: string
+  boyka_profile?: BoykaProfile
   cameras: {
     gopro: {
       online: boolean
@@ -147,6 +163,7 @@ export interface BrainStatus {
       recording?: boolean
       flash_active?: boolean
       manual_flash_on?: boolean
+      playback_error?: string
       telemetry?: {
         batteryLevel?: number
         charging?: boolean
@@ -169,6 +186,8 @@ export interface BrainStatus {
     test_mode?: string | null
     current_recording_id: string | null
     suppressed_reason?: string
+    last_auto_trigger_at?: number
+    last_auto_trigger_name?: string
     talk_back_active: boolean
     active_talker: string | null
   }

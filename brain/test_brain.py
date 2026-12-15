@@ -473,3 +473,66 @@ def test_tablet_flash_trigger_websocket(tmp_path, monkeypatch):
 
         clips_resp = client.get("/api/brain/clips").json()
         assert isinstance(clips_resp["gdrive"]["folder_id"], str)
+
+
+def test_fsm_flicker_grace_and_boyka_visual_matcher_and_simulate_zone(tmp_path, monkeypatch):
+    import cv2
+    import numpy as np
+    from brain.boyka_matcher import BoykaVisualMatcher
+
+    # 1. Flicker tolerance during CONFIRMING: brief missed frame MUST NOT abort auto-playback!
+    cfg = BrainConfig(auto_deterrent_enabled=True, enter_confirm_sec=0.6, exit_confirm_sec=2.0)
+    recs = [{"id": "r1", "name": "בויקה רד!", "filename": "r1.wav", "enabled": True}]
+    fsm = DeterrentStateMachine()
+    violation = AnalysisResult(engine="yolov8s", dog_detected=True, dog_in_violation=True, violating_zone="ספה")
+    miss = AnalysisResult(engine="yolov8s", dog_detected=False, dog_in_violation=False)
+
+    assert fsm.tick(violation, cfg, recs, now=10.0).kind == "none"
+    assert fsm.state == "CONFIRMING"
+    # Single missed frame 0.3s later — must remain CONFIRMING!
+    assert fsm.tick(miss, cfg, recs, now=10.3).kind == "none"
+    assert fsm.state == "CONFIRMING"
+    # Detected again at 10.7s (>= 0.6s) -> fires automatic playback!
+    act = fsm.tick(violation, cfg, recs, now=10.7)
+    assert act.kind == "play"
+    assert act.recording["id"] == "r1"
+    assert fsm.state == "ACTIVE"
+
+    # 2. BoykaVisualMatcher scores brindle warm coat higher than flat blue background
+    matcher = BoykaVisualMatcher(data_dir=tmp_path / "matcher")
+    brindle = np.full((120, 120, 3), (125, 145, 165), dtype=np.uint8)  # warm fawn BGR
+    for x in range(0, 120, 8):
+        cv2.line(brindle, (x, 0), (x + 10, 120), (55, 65, 75), 2)
+    flat_blue = np.full((120, 120, 3), (220, 40, 20), dtype=np.uint8)
+    assert matcher.score_crop(brindle) > matcher.score_crop(flat_blue) + 0.25
+
+    # 3. End-to-end simulate-zone-entry + Boyka photo upload API
+    monkeypatch.setenv("ESMEH_ADMIN_PASSWORD", "BoykaAutoPass123!")
+    app = create_app(start_hardware=False, data_dir=tmp_path / "app")
+    with TestClient(app) as client:
+        assert _login_client(client, "BoykaAutoPass123!").status_code == 200
+
+        # Upload a Boyka reference photo
+        _, jpg_buf = cv2.imencode(".jpg", brindle)
+        up = client.post(
+            "/api/brain/boyka-profile/photos",
+            files={"file": ("boyka_sofa.jpg", jpg_buf.tobytes(), "image/jpeg")},
+        )
+        assert up.status_code == 200
+        fname = up.json()["photo"]["filename"]
+        assert up.json()["profile"]["custom_photos_count"] == 1
+        assert client.get(f"/api/brain/boyka-profile/photos/{fname}").status_code == 200
+        assert client.delete(f"/api/brain/boyka-profile/photos/{fname}").status_code == 200
+
+        # Connect tablet WS and trigger simulate-zone-entry -> tablet receives real play-recording!
+        with client.websocket_connect("/ws/tablet") as tablet_ws:
+            assert tablet_ws.receive_json()["type"] == "hello"
+            sim = client.post("/api/brain/deterrent/simulate-zone-entry")
+            assert sim.status_code == 200
+            body = sim.json()
+            assert body["ok"] is True
+            assert body["sent_to_tablet"] is True
+            ws_msg = tablet_ws.receive_json()
+            assert ws_msg["type"] == "play-recording"
+            assert ws_msg["reason"] == "auto-sofa-sim"
+

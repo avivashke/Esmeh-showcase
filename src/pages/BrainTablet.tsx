@@ -200,6 +200,8 @@ export default function BrainTablet() {
     }
   }, [])
 
+  const activeAudioElRef = useRef<HTMLAudioElement | null>(null)
+
   const stopCurrentClip = useCallback(() => {
     if (activeClipSourceRef.current) {
       try {
@@ -209,6 +211,19 @@ export default function BrainTablet() {
         // ignore
       }
       activeClipSourceRef.current = null
+    }
+    if (activeAudioElRef.current) {
+      try {
+        activeAudioElRef.current.onended = null
+        activeAudioElRef.current.onerror = null
+        activeAudioElRef.current.pause()
+        if (activeAudioElRef.current.src.startsWith('blob:')) {
+          URL.revokeObjectURL(activeAudioElRef.current.src)
+        }
+      } catch {
+        // ignore
+      }
+      activeAudioElRef.current = null
     }
     setPlayingClipName(null)
   }, [])
@@ -221,34 +236,69 @@ export default function BrainTablet() {
       player.unlock(boost)
       const ctx = player.getContext()
       const gain = player.getGainNode()
-      if (!ctx || !gain) return
+      if (ctx && ctx.state === 'suspended') {
+        await ctx.resume().catch(() => {})
+      }
 
       setPlayingClipName(clipName)
+      const notifyFinished = () => {
+        setPlayingClipName(null)
+        if (wsRef.current?.readyState === WebSocket.OPEN) {
+          wsRef.current.send(JSON.stringify({ type: 'playback-finished' }))
+        }
+      }
+      const notifyError = (errMsg: string) => {
+        setPlayingClipName(null)
+        if (wsRef.current?.readyState === WebSocket.OPEN) {
+          wsRef.current.send(JSON.stringify({ type: 'playback-error', error: errMsg }))
+        }
+      }
+
       try {
         const res = await fetch(brainHttpUrl(brainBaseRef.current, clipUrl, pin), {
           cache: 'no-store',
           credentials: 'include'
         })
         if (!res.ok) throw new Error(`HTTP ${res.status}`)
+        const contentType = res.headers.get('content-type') || 'audio/wav'
         const arrBuf = await res.arrayBuffer()
-        const decoded = await ctx.decodeAudioData(arrBuf.slice(0))
-        const src = ctx.createBufferSource()
-        src.buffer = decoded
-        src.connect(gain)
-        activeClipSourceRef.current = src
-        src.onended = () => {
-          activeClipSourceRef.current = null
-          setPlayingClipName(null)
-          if (wsRef.current?.readyState === WebSocket.OPEN) {
-            wsRef.current.send(JSON.stringify({ type: 'playback-finished' }))
+
+        // Primary path: Web Audio API (supports >100% GainNode software volume boost)
+        if (ctx && gain) {
+          try {
+            const decoded = await ctx.decodeAudioData(arrBuf.slice(0))
+            const src = ctx.createBufferSource()
+            src.buffer = decoded
+            src.connect(gain)
+            activeClipSourceRef.current = src
+            src.onended = () => {
+              activeClipSourceRef.current = null
+              notifyFinished()
+            }
+            src.start(0)
+            return
+          } catch {
+            // Fall back to HTMLAudioElement below (handles iPhone M4A/AAC/MP3/WebM on Android 10/11)
           }
         }
-        src.start(0)
-      } catch {
-        setPlayingClipName(null)
-        if (wsRef.current?.readyState === WebSocket.OPEN) {
-          wsRef.current.send(JSON.stringify({ type: 'playback-finished' }))
+
+        const blobUrl = URL.createObjectURL(new Blob([arrBuf], { type: contentType }))
+        const audio = new Audio(blobUrl)
+        audio.volume = 1.0
+        activeAudioElRef.current = audio
+        audio.onended = () => {
+          URL.revokeObjectURL(blobUrl)
+          activeAudioElRef.current = null
+          notifyFinished()
         }
+        audio.onerror = () => {
+          URL.revokeObjectURL(blobUrl)
+          activeAudioElRef.current = null
+          notifyError('הטאבלט לא הצליח לפענח את קובץ השמע')
+        }
+        await audio.play()
+      } catch (err) {
+        notifyError(err instanceof Error ? err.message : String(err))
       }
     },
     [pin, stopCurrentClip]

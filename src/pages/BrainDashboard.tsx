@@ -17,6 +17,7 @@ import {
   Tablet,
   Video
 } from 'lucide-react'
+import AutomationPanel from '../components/AutomationPanel'
 import DeviceManager from '../components/DeviceManager'
 import SofaZoneEditor from '../components/SofaZoneEditor'
 import { BrainStatus, SofaZone, brainFetch, brainHttpUrl } from '../lib/brainApi'
@@ -251,6 +252,18 @@ export default function BrainDashboard() {
             )}
           </div>
         </div>
+
+        {/* Unified Automation & Boyka Detection Control Card */}
+        {status && (
+          <div className="card pc-span-2">
+            <AutomationPanel
+              brainBase={brainBase}
+              status={status}
+              onPatchConfig={patchConfig}
+              onRefresh={refreshStatus}
+            />
+          </div>
+        )}
 
         {/* Room / GoPro Camera Connection Card */}
         <div className="card">

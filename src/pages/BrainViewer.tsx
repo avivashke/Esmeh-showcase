@@ -30,6 +30,7 @@ import {
   Volume2,
   VolumeX
 } from 'lucide-react'
+import AutomationPanel from '../components/AutomationPanel'
 import InstallBanner from '../components/InstallBanner'
 import DeviceManager from '../components/DeviceManager'
 import SofaZoneEditor from '../components/SofaZoneEditor'
@@ -57,19 +58,6 @@ import { playAlertChime, showBrowserNotification } from '../lib/notify'
 import { makeEventT, makeT } from '../lib/i18nEs'
 
 type ActiveTab = 'recordings' | 'clips' | 'zones' | 'events'
-
-/** Choices for what the tablet says when a dog comes into view. */
-const ENTRY_MODES: { value: 'off' | 'once' | 'sequence' | 'loop'; label: string }[] = [
-  { value: 'off', label: 'כבוי' },
-  { value: 'once', label: 'פעם אחת' },
-  { value: 'sequence', label: 'כמה ברצף' },
-  { value: 'loop', label: 'לופ עד שיוצא' }
-]
-
-const TRIGGERS: { value: 'sofa' | 'frame'; label: string }[] = [
-  { value: 'sofa', label: 'באזור הספות' },
-  { value: 'frame', label: 'בכל הפריים' }
-]
 
 export default function BrainViewer() {
   const [params] = useSearchParams()
@@ -358,27 +346,6 @@ export default function BrainViewer() {
       await brainFetch(brainBase, `/api/brain/deterrent/play/${encodeURIComponent(recId)}`, { method: 'POST' }, pin)
     } catch (err) {
       setErrorMsg(String(err))
-    }
-  }
-
-  const runDeterrentTest = async () => {
-    try {
-      setErrorMsg(null)
-      if (status?.ai.test_active) {
-        await stopPlaybackNow()
-        return
-      }
-      const res = await brainFetch<{ ok: boolean; sent_to_tablet?: boolean }>(
-        brainBase,
-        '/api/brain/deterrent/test',
-        { method: 'POST' },
-        pin
-      )
-      if (res.sent_to_tablet === false) {
-        setErrorMsg(tr('הטאבלט לא מחובר למוח — הדיבור לא יישמע שם'))
-      }
-    } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : String(err))
     }
   }
 
@@ -800,98 +767,23 @@ export default function BrainViewer() {
           </button>
         </div>
 
-        {/* Tab 1: Voice Deterrent Sequence */}
-        {activeTab === 'recordings' && cfg && (
+        {/* Tab 1: Unified Automation + Voice Deterrent Recordings */}
+        {activeTab === 'recordings' && status && cfg && (
           <div className="card">
-            <h3>{tr('רצף הקלטות קוליות אוטומטי לטאבלט')}</h3>
-            <p className="muted small">
-              {tr('כשבויקה או אסמה עולים/מתקרבים לספות, הטאבלט משמיע את ההקלטות בפול ווליום לפי הסדר בלולאה עד שהם יורדים.')}
-            </p>
+            <AutomationPanel
+              brainBase={brainBase}
+              status={status}
+              pin={pin}
+              lang={lang}
+              onPatchConfig={patchConfig}
+            />
 
-            {/* Entry settings: what plays when a dog comes into view */}
-            <div className="field">
-              <label>{tr('מה יושמע כשבויקה נכנס לפריים?')}</label>
-              <div className="mode-buttons">
-                {ENTRY_MODES.map((m) => (
-                  <button
-                    key={m.value}
-                    type="button"
-                    className={cfg.entry_mode === m.value ? 'active' : ''}
-                    onClick={() => void patchConfig({ entry_mode: m.value })}
-                  >
-                    {tr(m.label)}
-                  </button>
-                ))}
-              </div>
+            <div style={{ borderTop: '1px solid var(--card-border)', paddingTop: 14, marginTop: 10 }}>
+              <h3>{tr('רצף הקלטות קוליות אוטומטי לטאבלט')}</h3>
+              <p className="muted small">
+                {tr('כשבויקה או אסמה עולים/מתקרבים לספות, הטאבלט משמיע את ההקלטות בפול ווליום לפי הסדר בלולאה עד שהם יורדים.')}
+              </p>
             </div>
-
-            {cfg.entry_mode !== 'off' && (
-              <>
-                <div className="field">
-                  <label>{tr('איזו הקלטה תושמע ראשונה?')}</label>
-                  <select
-                    className="cfg-select"
-                    value={cfg.entry_clip_id || ''}
-                    onChange={(e) => void patchConfig({ entry_clip_id: e.target.value })}
-                  >
-                    <option value="">{tr('לפי הסדר ברשימה')}</option>
-                    {cfg.recordings.map((r) => (
-                      <option key={r.id} value={r.id}>
-                        {r.name}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                {cfg.entry_mode === 'sequence' && (
-                  <div className="field">
-                    <label>
-                      {tr('כמה הקלטות ברצף?')}: {cfg.entry_sequence_len}
-                    </label>
-                    <input
-                      type="range"
-                      min={1}
-                      max={Math.max(1, cfg.recordings.length)}
-                      step={1}
-                      value={cfg.entry_sequence_len}
-                      onChange={(e) => void patchConfig({ entry_sequence_len: Number(e.target.value) })}
-                    />
-                  </div>
-                )}
-
-                <div className="field">
-                  <label>{tr('מתי זה מופעל?')}</label>
-                  <div className="mode-buttons">
-                    {TRIGGERS.map((t) => (
-                      <button
-                        key={t.value}
-                        type="button"
-                        className={cfg.deterrent_trigger === t.value ? 'active' : ''}
-                        onClick={() => void patchConfig({ deterrent_trigger: t.value })}
-                      >
-                        {tr(t.label)}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                <div className="field">
-                  <button
-                    type="button"
-                    className={`btn ${ai?.test_active ? 'btn-danger' : 'btn-accent'} full`}
-                    onClick={() => void runDeterrentTest()}
-                  >
-                    {ai?.test_active ? <Square size={15} /> : <Play size={15} />}
-                    <span>{ai?.test_active ? tr('עצור ניסיון') : tr('נסה עכשיו')}</span>
-                  </button>
-                  <span className="muted small">
-                    {ai?.test_active
-                      ? tr('בודק… (לופ נעצר לבד אחרי 10 שניות)')
-                      : tr('מפעיל ניסיון בטאבלט לפי המצב שנבחר (בלופ נעצר אוטומטית אחרי 10 שניות)')}
-                  </span>
-                </div>
-              </>
-            )}
 
             <div className="record-box">
               <div className="input-row">

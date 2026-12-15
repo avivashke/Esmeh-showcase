@@ -3,11 +3,13 @@ from __future__ import annotations
 import logging
 import time
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any
 
 import cv2
 import numpy as np
 
+from .boyka_matcher import BoykaVisualMatcher
 from .config import BrainConfig
 
 logger = logging.getLogger("esmeh.detector")
@@ -16,6 +18,8 @@ logger = logging.getLogger("esmeh.detector")
 COCO_PERSON = 0
 COCO_CAT = 15
 COCO_DOG = 16
+# Sleek brindle Whippets on sofas are frequently misclassified by COCO models as cat/horse/sheep/zebra
+COCO_WHIPPET_LOOKALIKES = {15, 17, 18, 22}
 
 
 @dataclass
@@ -31,6 +35,7 @@ class DetectionBox:
     in_sofa_zone: bool = False
     in_approach_range: bool = False
     zone_name: str = ""
+    boyka_score: float = 0.0
 
 
 @dataclass
@@ -51,6 +56,46 @@ def polygon_to_pixels(norm_points: list[list[float]], width: int, height: int) -
         if len(p) >= 2
     ]
     return np.array(pts, dtype=np.int32)
+
+
+def _box_iou(a: tuple[int, int, int, int], b: tuple[int, int, int, int]) -> float:
+    ix1 = max(a[0], b[0])
+    iy1 = max(a[1], b[1])
+    ix2 = min(a[2], b[2])
+    iy2 = min(a[3], b[3])
+    inter = max(0, ix2 - ix1) * max(0, iy2 - iy1)
+    if inter <= 0:
+        return 0.0
+    area_a = max(1, (a[2] - a[0]) * (a[3] - a[1]))
+    area_b = max(1, (b[2] - b[0]) * (b[3] - b[1]))
+    return inter / float(area_a + area_b - inter)
+
+
+def _sofa_roi_bounds(zones: list[dict[str, Any]], width: int, height: int) -> tuple[int, int, int, int] | None:
+    xs: list[int] = []
+    ys: list[int] = []
+    for z in zones:
+        pts = z.get("points") or []
+        if len(pts) < 3:
+            continue
+        poly = polygon_to_pixels(pts, width, height)
+        for px, py in poly:
+            xs.append(int(px))
+            ys.append(int(py))
+    if not xs or not ys:
+        return None
+    pad_x = int(width * 0.14)
+    pad_y = int(height * 0.14)
+    x1 = max(0, min(xs) - pad_x)
+    y1 = max(0, min(ys) - pad_y)
+    x2 = min(width, max(xs) + pad_x)
+    y2 = min(height, max(ys) + pad_y)
+    # Only run ROI second pass if it actually zooms in meaningfully (< 82% of full frame area)
+    if (x2 - x1) < 64 or (y2 - y1) < 64:
+        return None
+    if ((x2 - x1) * (y2 - y1)) > (width * height * 0.82):
+        return None
+    return x1, y1, x2, y2
 
 
 def check_box_against_zones(
@@ -129,24 +174,34 @@ def check_box_against_zones(
 
 class SofaDogDetector:
     """
-    Smart local AI detector for Boyka (Whippet) on/near sofas.
-    Uses YOLOv8n (COCO class 16=dog, optional 15=cat for curled-up Whippet posture, 0=person)
-    with a safe motion-in-zone fallback if ultralytics is not installed.
+    Smart local AI detector tuned specifically for Boyka (brindle Whippet) on/near sofas.
+    Uses YOLOv8s (with automatic fallback to YOLOv8n -> motion-fallback), Whippet-aware
+    COCO classes, a zoomed sofa-zone ROI second pass, and BoykaVisualMatcher confidence boosting.
     """
 
-    def __init__(self, model_name: str = "yolov8n.pt") -> None:
+    def __init__(
+        self,
+        model_name: str = "yolov8s.pt",
+        boyka_matcher: BoykaVisualMatcher | None = None,
+    ) -> None:
         self.engine = "motion-fallback"
         self._model = None
+        self.boyka_matcher = boyka_matcher or BoykaVisualMatcher()
         self._bg_sub = cv2.createBackgroundSubtractorMOG2(history=300, varThreshold=40, detectShadows=True)
         self._warmup_frames = 0
 
         try:
             from ultralytics import YOLO  # type: ignore
 
-            logger.info("Loading YOLOv8 model %s...", model_name)
-            self._model = YOLO(model_name)
-            self.engine = "yolov8n"
-            logger.info("YOLOv8n AI detector ready!")
+            for candidate in (model_name, "yolov8n.pt"):
+                try:
+                    logger.info("Loading YOLOv8 model %s...", candidate)
+                    self._model = YOLO(candidate)
+                    self.engine = Path(candidate).stem
+                    logger.info("%s AI detector ready!", self.engine)
+                    break
+                except Exception as inner_exc:
+                    logger.warning("Could not load %s (%s), trying next fallback...", candidate, inner_exc)
         except Exception as exc:
             logger.warning("Ultralytics YOLO unavailable (%s) — using motion-fallback detector", exc)
 
@@ -158,43 +213,104 @@ class SofaDogDetector:
             return self._analyze_yolo(frame_bgr, w, h, cfg, result)
         return self._analyze_motion_fallback(frame_bgr, w, h, cfg, result)
 
+    def _collect_yolo_candidates(
+        self,
+        img_bgr: np.ndarray,
+        watch_classes: list[int],
+        raw_conf: float,
+        offset_x: int = 0,
+        offset_y: int = 0,
+    ) -> list[tuple[int, float, int, int, int, int]]:
+        preds = self._model.predict(
+            img_bgr,
+            conf=raw_conf,
+            classes=watch_classes,
+            imgsz=640,
+            verbose=False,
+        )
+        out: list[tuple[int, float, int, int, int, int]] = []
+        if not preds or preds[0].boxes is None:
+            return out
+        for b in preds[0].boxes:
+            cls_id = int(b.cls[0].item())
+            conf = float(b.conf[0].item())
+            x1, y1, x2, y2 = [int(v) for v in b.xyxy[0].tolist()]
+            out.append((cls_id, conf, x1 + offset_x, y1 + offset_y, x2 + offset_x, y2 + offset_y))
+        return out
+
     def _analyze_yolo(
         self, frame_bgr: np.ndarray, w: int, h: int, cfg: BrainConfig, result: AnalysisResult
     ) -> AnalysisResult:
         dog_classes = {COCO_DOG}
         if cfg.include_cat_class:
-            dog_classes.add(COCO_CAT)
-        watch_classes = list(dog_classes | {COCO_PERSON})
+            dog_classes |= COCO_WHIPPET_LOOKALIKES
+        watch_classes = sorted(dog_classes | {COCO_PERSON})
 
-        preds = self._model.predict(
-            frame_bgr,
-            conf=cfg.confidence_threshold,
-            classes=watch_classes,
-            imgsz=640,
-            verbose=False,
-        )
+        visual_boost_on = bool(getattr(cfg, "boyka_visual_boost", True))
+        raw_conf = max(0.12, cfg.confidence_threshold - 0.10) if visual_boost_on else cfg.confidence_threshold
 
-        if not preds:
-            return result
+        # Pass 1: full frame
+        candidates = self._collect_yolo_candidates(frame_bgr, watch_classes, raw_conf)
 
-        boxes_obj = preds[0].boxes
-        if boxes_obj is None:
-            return result
+        # Pass 2: zoomed Sofa-Zone ROI crop (massively improves distant/curled Whippet recall)
+        if visual_boost_on and cfg.sofa_zones:
+            roi = _sofa_roi_bounds(cfg.sofa_zones, w, h)
+            if roi is not None:
+                rx1, ry1, rx2, ry2 = roi
+                crop = frame_bgr[ry1:ry2, rx1:rx2]
+                if crop.size > 0:
+                    candidates.extend(
+                        self._collect_yolo_candidates(crop, watch_classes, raw_conf, offset_x=rx1, offset_y=ry1)
+                    )
 
-        for b in boxes_obj:
-            cls_id = int(b.cls[0].item())
-            conf = float(b.conf[0].item())
-            x1, y1, x2, y2 = [int(v) for v in b.xyxy[0].tolist()]
+        # Sort highest confidence first & deduplicate overlapping boxes from pass 1 + pass 2
+        candidates.sort(key=lambda c: c[1], reverse=True)
+        kept: list[tuple[int, float, int, int, int, int]] = []
+        for cand in candidates:
+            cls_id, conf, x1, y1, x2, y2 = cand
+            is_person = cls_id == COCO_PERSON
+            dup = False
+            for k in kept:
+                if (k[0] == COCO_PERSON) == is_person and _box_iou((x1, y1, x2, y2), (k[2], k[3], k[4], k[5])) > 0.45:
+                    dup = True
+                    break
+            if not dup:
+                kept.append(cand)
+
+        for cls_id, conf, x1, y1, x2, y2 in kept:
+            cx1, cy1 = max(0, x1), max(0, y1)
+            cx2, cy2 = min(w, x2), min(h, y2)
 
             if cls_id == COCO_PERSON:
-                result.human_detected = True
-                result.boxes.append(
-                    DetectionBox(label="person", class_id=cls_id, confidence=conf, x1=x1, y1=y1, x2=x2, y2=y2)
-                )
+                if conf >= max(0.32, cfg.confidence_threshold):
+                    result.human_detected = True
+                    result.boxes.append(
+                        DetectionBox(label="person", class_id=cls_id, confidence=conf, x1=cx1, y1=cy1, x2=cx2, y2=cy2)
+                    )
             elif cls_id in dog_classes:
+                boyka_sim = 0.0
+                eff_conf = conf
+                if visual_boost_on and self.boyka_matcher is not None and cx2 > cx1 and cy2 > cy1:
+                    crop = frame_bgr[cy1:cy2, cx1:cx2]
+                    boyka_sim = self.boyka_matcher.score_crop(crop)
+                    if boyka_sim >= 0.48:
+                        eff_conf = min(0.99, conf + 0.16 * boyka_sim)
+
+                if eff_conf < cfg.confidence_threshold:
+                    continue
+
                 result.dog_detected = True
-                result.max_confidence = max(result.max_confidence, conf)
-                det = DetectionBox(label="dog", class_id=cls_id, confidence=conf, x1=x1, y1=y1, x2=x2, y2=y2)
+                result.max_confidence = max(result.max_confidence, eff_conf)
+                det = DetectionBox(
+                    label="dog",
+                    class_id=cls_id,
+                    confidence=eff_conf,
+                    x1=cx1,
+                    y1=cy1,
+                    x2=cx2,
+                    y2=cy2,
+                    boyka_score=boyka_sim,
+                )
                 in_sofa, in_range, z_name = check_box_against_zones(
                     det, cfg.sofa_zones, w, h, cfg.approach_margin_pct
                 )
@@ -368,6 +484,7 @@ class DeterrentStateMachine:
     def __init__(self) -> None:
         self.state: str = "IDLE"  # IDLE | CONFIRMING | ACTIVE
         self.entry_seen_since: float | None = None
+        self.last_violation_seen_at: float | None = None
         self.clear_seen_since: float | None = None
         self.violation_started_at: float | None = None
         self.seq_index: int = 0
@@ -379,6 +496,8 @@ class DeterrentStateMachine:
         self.violating_zone: str = ""
         self.played_in_entry: int = 0
         self.last_suppressed_reason: str = ""
+        self.last_auto_trigger_at: float = 0.0
+        self.last_auto_trigger_name: str = ""
 
     def notify_playback_finished(self, now: float | None = None) -> None:
         ts = now if now is not None else time.time()
@@ -391,6 +510,7 @@ class DeterrentStateMachine:
         dur = (time.time() - self.violation_started_at) if self.violation_started_at else 0.0
         self.state = "IDLE"
         self.entry_seen_since = None
+        self.last_violation_seen_at = None
         self.clear_seen_since = None
         self.violation_started_at = None
         self.is_playing = False
@@ -427,6 +547,8 @@ class DeterrentStateMachine:
             suppressed_reason = "talk-back-active"
         elif cfg.ignore_when_human_present and analysis.human_detected:
             suppressed_reason = "human-present"
+        elif not enabled_recordings:
+            suppressed_reason = "no-enabled-recordings"
         self.last_suppressed_reason = suppressed_reason
 
         if suppressed_reason:
@@ -434,6 +556,7 @@ class DeterrentStateMachine:
             dur = (ts - self.violation_started_at) if self.violation_started_at else 0.0
             self.state = "IDLE"
             self.entry_seen_since = None
+            self.last_violation_seen_at = None
             self.clear_seen_since = None
             self.violation_started_at = None
             self.is_playing = False
@@ -451,6 +574,7 @@ class DeterrentStateMachine:
         is_frame_trigger = str(getattr(cfg, "deterrent_trigger", "sofa")) == "frame"
         violation_now = analysis.dog_in_violation or (is_frame_trigger and analysis.dog_detected)
         if violation_now:
+            self.last_violation_seen_at = ts
             self.clear_seen_since = None
             self.violating_zone = analysis.violating_zone or ("הפריים" if is_frame_trigger else self.violating_zone or "הספה")
 
@@ -471,11 +595,18 @@ class DeterrentStateMachine:
             if self.state == "ACTIVE":
                 return self._advance(cfg, enabled_recordings, ts)
 
-        # 3. No violation right now
-        self.entry_seen_since = None
+        # 3. No violation in this specific frame
         if self.state == "CONFIRMING":
+            # Tolerate up to 1.0s of single-frame blur/flicker during jump onto sofa
+            # instead of immediately resetting CONFIRMING -> IDLE!
+            if self.last_violation_seen_at is not None and (ts - self.last_violation_seen_at) < 1.0:
+                return DeterrentAction(kind="none")
             self.state = "IDLE"
+            self.entry_seen_since = None
+            self.last_violation_seen_at = None
             return DeterrentAction(kind="none")
+
+        self.entry_seen_since = None
 
         if self.state == "ACTIVE":
             if self.clear_seen_since is None:
@@ -485,6 +616,7 @@ class DeterrentStateMachine:
                 self.state = "IDLE"
                 self.clear_seen_since = None
                 self.violation_started_at = None
+                self.last_violation_seen_at = None
                 self.is_playing = False
                 self.current_recording_id = None
                 self.seq_index = 0
@@ -524,6 +656,8 @@ class DeterrentStateMachine:
         self.is_playing = True
         self.current_recording_id = str(rec.get("id", ""))
         self.last_play_started_at = ts
+        self.last_auto_trigger_at = ts
+        self.last_auto_trigger_name = str(rec.get("name", ""))
         return DeterrentAction(
             kind="play",
             recording=rec,

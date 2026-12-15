@@ -39,10 +39,12 @@ class BrainConfig:
     config_version: int = 2
     auto_deterrent_enabled: bool = True
     ignore_when_human_present: bool = True
-    include_cat_class: bool = True  # Helpful for curled-up Whippets!
-    confidence_threshold: float = 0.30
+    include_cat_class: bool = True  # Helpful for curled-up / brindle Whippets!
+    boyka_visual_boost: bool = True  # Brindle-Whippet visual profile + zoomed sofa ROI pass
+    ai_model: str = "yolov8s.pt"  # "yolov8s.pt" (higher accuracy for Whippets) | "yolov8n.pt" (fastest)
+    confidence_threshold: float = 0.22
     approach_margin_pct: float = 8.0  # 0..25% expansion around sofa polygon
-    enter_confirm_sec: float = 1.2
+    enter_confirm_sec: float = 0.6
     exit_confirm_sec: float = 2.5
     recording_gap_sec: float = 2.0
     # What plays when a dog comes into view:
