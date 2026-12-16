@@ -1,0 +1,39 @@
+{
+  "description": "Cloudflare Zero Trust Access Application & Allow Policy for Esmeh Local Brain",
+  "application": {
+    "name": "Esmeh Home Pet Monitor",
+    "domain": "esmeh.YOUR-DOMAIN.com",
+    "type": "self_hosted",
+    "session_duration": "24h",
+    "auto_redirect_to_identity": true,
+    "app_launcher_visible": false,
+    "http_only_cookie_attribute": true,
+    "same_site_cookie_attribute": "lax",
+    "service_auth_401_redirect": false,
+    "allowed_idps": [
+      "ONE_TIME_PIN_IDP_ID"
+    ]
+  },
+  "policies": [
+    {
+      "name": "Allow Aviv and Yuli Only (Email One-Time PIN)",
+      "decision": "allow",
+      "precedence": 1,
+      "include": [
+        {
+          "email": {
+            "email": "owner@example.com"
+          }
+        },
+        {
+          "email": {
+            "email": "partner@example.com"
+          }
+        }
+      ],
+      "exclude": [],
+      "require": []
+    }
+  ],
+  "default_action_for_others": "Implicit Deny (Cloudflare Access block page — no other email or anonymous visitor can reach the tunnel or local server)"
+}
