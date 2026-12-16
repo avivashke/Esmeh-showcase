@@ -1,4 +1,4 @@
 Contact: mailto:owner@example.com
 Expires: 2027-12-04T23:59:59.000Z
 Preferred-Languages: he, en
-Policy: https://github.com/avivashke/Esmeh/blob/main/SECURITY.md
+Policy: https://github.com/avivashke/Esmeh-showcase/blob/main/SECURITY.md
