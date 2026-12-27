@@ -7,9 +7,19 @@ export default defineConfig({
     react(),
     VitePWA({
       registerType: 'autoUpdate',
+      // Custom minimal service worker (src-sw/sw.ts): network-first /
+      // pass-through only. The old Workbox precache SW served stale builds,
+      // so nothing is precached anymore — see src-sw/sw.ts.
+      strategies: 'injectManifest',
+      srcDir: 'src-sw',
+      filename: 'sw.ts',
+      injectManifest: {
+        globPatterns: ['index.html'],
+        globIgnores: ['**/sw.js', '**/workbox-*.js']
+      },
       includeAssets: ['favicon.svg', 'apple-touch-icon.png', 'pwa-192x192.png', 'pwa-512x512.png', 'pwa-maskable-512x512.png'],
       manifest: {
-        name: 'Esmeh — ניטור הכלבה מרחוק',
+        name: 'Esmeh',
         short_name: 'Esmeh',
         description: 'ניטור מרחוק של הכלבה: מצלמה, מיקרופון, דיבור בלייב והתראות מצוקה חכמות',
         lang: 'he',
@@ -19,7 +29,7 @@ export default defineConfig({
         display: 'standalone',
         orientation: 'any',
         scope: '/',
-        start_url: '/start',
+        start_url: '/',
         icons: [
           {
             src: '/pwa-192x192.png',
@@ -40,10 +50,6 @@ export default defineConfig({
             purpose: 'maskable'
           }
         ]
-      },
-      workbox: {
-        globPatterns: ['**/*.{js,css,html,ico,png,svg,webmanifest}'],
-        navigateFallbackDenylist: [/^\/api\//, /^\/room\//, /^\/ws\//]
       }
     })
   ],

@@ -69,6 +69,7 @@ PUBLIC_EXACT_PATHS = {
     "/apple-touch-icon.png",
     "/pwa-192x192.png",
     "/pwa-512x512.png",
+    "/pwa-maskable-512x512.png",
 }
 PUBLIC_PREFIXES = ("/assets/", "/workbox-")
 
