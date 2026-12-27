@@ -857,20 +857,12 @@ class BrainHub:
                 else:
                     self.recording_flags[room_cam] = False
 
-                # 3. Auto-Flashlight Trigger on Tablet (lights up sofas in the dark!)
-                if self.cfg.auto_flash_enabled:
-                    flash_trigger = self.last_violation_now or (
-                        self.cfg.flash_on_sofa_motion and sofa_motion_detected
-                    )
-                    if self.cfg.ignore_when_human_present and self.last_analysis.human_detected:
-                        flash_trigger = False
-                    if flash_trigger:
-                        self.flash_hold_until = now + self.cfg.flash_hold_sec
-
-                desired_flash = self.manual_flash_on or (
-                    self.cfg.auto_flash_enabled and now < self.flash_hold_until
-                )
-                await self.sync_tablet_flash(desired_flash, reason="manual" if self.manual_flash_on else "sofa-motion")
+                # 3. Tablet flash is MANUAL ONLY. The automatic flash trigger
+                # was permanently removed at the owner's request (2026-12-27):
+                # the house light stays on, so the auto flash only fired for
+                # nothing. The brain never turns the tablet light on by itself.
+                desired_flash = self.manual_flash_on
+                await self.sync_tablet_flash(desired_flash, reason="manual")
 
                 if now - last_broadcast >= 1.5 and self.viewers:
                     last_broadcast = now
@@ -1419,7 +1411,7 @@ def create_app(start_hardware: bool = True, data_dir: Path | None = None) -> Fas
         await ws.send_json({"type": "hello", "frames": hub._tablet_total_frames})
         if hub.flash_active:
             await hub.send_to_tablet(
-                {"type": "set-flash", "enabled": True, "screen_fallback": hub.cfg.flash_screen_fallback}
+                {"type": "set-flash", "enabled": True, "screen_fallback": hub.cfg.flash_screen_fallback, "reason": "manual"}
             )
         await hub.broadcast_state()
 

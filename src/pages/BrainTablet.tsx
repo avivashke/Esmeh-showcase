@@ -429,6 +429,7 @@ export default function BrainTablet() {
               speaker?: string
               enabled?: boolean
               screen_fallback?: boolean
+              reason?: string
               command?: { action: string }
               frames?: number
             }
@@ -439,6 +440,10 @@ export default function BrainTablet() {
             } else if (msg.type === 'stop-deterrent') {
               stopCurrentClip()
             } else if (msg.type === 'set-flash') {
+              // Automatic flash is permanently disabled (owner request,
+              // 2026-12-27): only an explicit manual command may light the
+              // tablet; any automatic 'set-flash' enable is ignored.
+              if (msg.enabled && msg.reason !== 'manual') return
               void applyFlashState(Boolean(msg.enabled), msg.screen_fallback !== false)
             } else if (msg.type === 'talk-start') {
               stopCurrentClip()

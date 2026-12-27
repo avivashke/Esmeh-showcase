@@ -64,9 +64,12 @@ class BrainConfig:
     room_pin: str = ""
     dog_name: str = "בויקה / אסמה"
 
-    # Tablet Flashlight / Torch trigger for dark-room sofa captures
-    auto_flash_enabled: bool = True
-    flash_on_sofa_motion: bool = True  # Trigger flash even in dark on sofa-zone motion before YOLO locks on
+    # Tablet Flashlight / Torch. The AUTOMATIC flash was permanently disabled
+    # at the owner's request (2026-12-27): the house light stays on, so the
+    # auto flash served no purpose. These flags are forced to False in
+    # update_config() and can no longer be switched on. Manual flash only.
+    auto_flash_enabled: bool = False
+    flash_on_sofa_motion: bool = False
     flash_hold_sec: float = 8.0
     flash_screen_fallback: bool = True  # Bright white screen fallback if tablet lacks rear LED
 
@@ -157,6 +160,10 @@ def update_config(cfg: BrainConfig, patch: dict[str, Any], path: Path = CONFIG_P
     for k, v in patch.items():
         if k not in valid_keys:
             continue
+        if k in ("auto_flash_enabled", "flash_on_sofa_motion"):
+            # Permanently disabled at the owner's request (2026-12-27) - the
+            # automatic tablet flash can never be switched back on.
+            v = False
         if k == "confidence_threshold":
             v = max(0.1, min(0.95, float(v)))
         elif k == "approach_margin_pct":

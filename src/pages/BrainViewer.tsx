@@ -1048,36 +1048,6 @@ export default function BrainViewer() {
               onSave={saveZones}
             />
 
-            <div className="field" style={{ borderTop: '1px solid var(--card-border)', paddingTop: 12 }}>
-              <label>{tr('🔦 פלאש אוטומטי בטאבלט לצילום בחושך')}</label>
-              <label className="checkbox-row">
-                <input
-                  type="checkbox"
-                  checked={cfg.auto_flash_enabled}
-                  onChange={(e) => void patchConfig({ auto_flash_enabled: e.target.checked })}
-                />
-                <span>{tr('הדלק פלאש אוטומטית כשבויקה או אסמה זזים באזור הספות')}</span>
-              </label>
-              <label className="checkbox-row">
-                <input
-                  type="checkbox"
-                  checked={cfg.flash_screen_fallback}
-                  onChange={(e) => void patchConfig({ flash_screen_fallback: e.target.checked })}
-                />
-                <span>{tr('אם לטאבלט אין פלאש LED אחורי — האר את המסך בלבן מלא')}</span>
-              </label>
-              <label style={{ marginTop: 6 }}>
-                {tr('משך השארת הפלאש דולק')}: {cfg.flash_hold_sec} {tr('שניות')}
-              </label>
-              <input
-                type="range"
-                min={3}
-                max={30}
-                step={1}
-                value={cfg.flash_hold_sec}
-                onChange={(e) => void patchConfig({ flash_hold_sec: Number(e.target.value) })}
-              />
-            </div>
 
             <div className="field" style={{ borderTop: '1px solid var(--card-border)', paddingTop: 12 }}>
               <label>{tr('🎥 הקלטת תנועה דחוסה + Google Drive')}</label>
