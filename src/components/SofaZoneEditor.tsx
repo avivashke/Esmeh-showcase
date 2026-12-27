@@ -32,8 +32,11 @@ export default function SofaZoneEditor({ imageUrl, zones, approachMarginPct, onS
   const [saving, setSaving] = useState(false)
   const [savedMsg, setSavedMsg] = useState(false)
   const [draggingPt, setDraggingPt] = useState<number | null>(null)
-  const didDragRef = useRef(false)
   const svgRef = useRef<SVGSVGElement>(null)
+  // Single active pointer (finger or mouse) driving the canvas; extra touches are ignored
+  const activePointerRef = useRef<number | null>(null)
+  // A press that didn't land on a handle becomes a tap-to-add-point candidate on release
+  const tapCandidateRef = useRef<{ x: number; y: number } | null>(null)
 
   // Keep editor in sync with saved backend zones whenever the user isn't mid-edit
   const zonesKey = JSON.stringify(zones)
@@ -63,13 +66,8 @@ export default function SofaZoneEditor({ imageUrl, zones, approachMarginPct, onS
     return [Number(x.toFixed(3)), Number(y.toFixed(3))]
   }
 
-  const handleSvgClick = (e: React.MouseEvent<SVGSVGElement>) => {
-    if (didDragRef.current) {
-      didDragRef.current = false
-      return
-    }
-    if (draggingPt !== null || !currentZone) return
-    const pt = getNormCoords(e.clientX, e.clientY)
+  const addPointAt = (clientX: number, clientY: number) => {
+    const pt = getNormCoords(clientX, clientY)
     if (!pt) return
     setDirty(true)
     setLocalZones((prev) =>
@@ -77,9 +75,42 @@ export default function SofaZoneEditor({ imageUrl, zones, approachMarginPct, onS
     )
   }
 
+  // Finger-friendly hit test in real pixels: a press within HIT_RADIUS_PX of a corner
+  // grabs that corner, no matter how small the drawn handle is on a phone screen.
+  const HIT_RADIUS_PX = 26
+
+  const handlePointerDown = (e: React.PointerEvent<SVGSVGElement>) => {
+    if (activePointerRef.current !== null || !currentZone) return
+    const svg = svgRef.current
+    if (!svg) return
+    activePointerRef.current = e.pointerId
+    tapCandidateRef.current = null
+    const rect = svg.getBoundingClientRect()
+    let nearest = -1
+    let nearestDist = Infinity
+    currentZone.points.forEach(([nx, ny], pIdx) => {
+      const px = rect.left + nx * rect.width
+      const py = rect.top + ny * rect.height
+      const d = Math.hypot(e.clientX - px, e.clientY - py)
+      if (d < nearestDist) {
+        nearestDist = d
+        nearest = pIdx
+      }
+    })
+    if (nearest >= 0 && nearestDist <= HIT_RADIUS_PX) {
+      try {
+        e.currentTarget.setPointerCapture(e.pointerId)
+      } catch {
+        /* pointer already released — drag still works while pressed inside the canvas */
+      }
+      setDraggingPt(nearest)
+    } else {
+      tapCandidateRef.current = { x: e.clientX, y: e.clientY }
+    }
+  }
+
   const handlePointerMove = (e: React.PointerEvent<SVGSVGElement>) => {
-    if (draggingPt === null) return
-    didDragRef.current = true
+    if (draggingPt === null || e.pointerId !== activePointerRef.current) return
     const pt = getNormCoords(e.clientX, e.clientY)
     if (!pt) return
     setDirty(true)
@@ -90,6 +121,21 @@ export default function SofaZoneEditor({ imageUrl, zones, approachMarginPct, onS
           : z
       )
     )
+  }
+
+  const handlePointerEnd = (e: React.PointerEvent<SVGSVGElement>, cancelled: boolean) => {
+    if (e.pointerId !== activePointerRef.current) return
+    activePointerRef.current = null
+    if (draggingPt !== null) {
+      setDraggingPt(null)
+    } else if (!cancelled && tapCandidateRef.current) {
+      // A short press that stayed in place = tap → add a corner (same as desktop click)
+      const tap = tapCandidateRef.current
+      if (Math.hypot(e.clientX - tap.x, e.clientY - tap.y) <= 10) {
+        addPointAt(e.clientX, e.clientY)
+      }
+    }
+    tapCandidateRef.current = null
   }
 
   const addNewSofa = () => {
@@ -165,10 +211,12 @@ export default function SofaZoneEditor({ imageUrl, zones, approachMarginPct, onS
           viewBox="0 0 100 100"
           preserveAspectRatio="none"
           className="zone-svg"
-          onClick={handleSvgClick}
+          style={{ touchAction: 'none' }}
+          onPointerDown={handlePointerDown}
           onPointerMove={handlePointerMove}
-          onPointerUp={() => setDraggingPt(null)}
-          onPointerCancel={() => setDraggingPt(null)}
+          onPointerUp={(e) => handlePointerEnd(e, false)}
+          onPointerCancel={(e) => handlePointerEnd(e, true)}
+          onContextMenu={(e) => e.preventDefault()}
         >
           {localZones.map((z, zIdx) => {
             const ptsStr = z.points.map(([x, y]) => `${x * 100},${y * 100}`).join(' ')
@@ -185,23 +233,17 @@ export default function SofaZoneEditor({ imageUrl, zones, approachMarginPct, onS
                 )}
                 {isSel &&
                   z.points.map(([x, y], pIdx) => (
-                    <circle
-                      key={pIdx}
-                      cx={x * 100}
-                      cy={y * 100}
-                      r={2.8}
-                      fill="#4ade80"
-                      stroke="#080e1a"
-                      strokeWidth={0.7}
-                      style={{ cursor: 'grab' }}
-                      onClick={(e) => e.stopPropagation()}
-                      onPointerDown={(e) => {
-                        e.stopPropagation()
-                        didDragRef.current = false
-                        ;(e.target as Element).setPointerCapture(e.pointerId)
-                        setDraggingPt(pIdx)
-                      }}
-                    />
+                    <g key={pIdx} pointerEvents="none">
+                      <circle cx={x * 100} cy={y * 100} r={5.5} fill="rgba(74, 222, 128, 0.18)" />
+                      <circle
+                        cx={x * 100}
+                        cy={y * 100}
+                        r={3.3}
+                        fill="#4ade80"
+                        stroke="#080e1a"
+                        strokeWidth={0.7}
+                      />
+                    </g>
                   ))}
               </g>
             )
