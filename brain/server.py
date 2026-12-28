@@ -1120,7 +1120,7 @@ def create_app(start_hardware: bool = True, data_dir: Path | None = None) -> Fas
     async def api_toggle_deterrent(payload: dict[str, Any] | None = None, pin: str | None = Query(default=None)):
         check_pin(pin)
         next_val = bool(payload["enabled"]) if payload and "enabled" in payload else not hub.cfg.auto_deterrent_enabled
-        update_config(hub.cfg, {"auto_deterrent_enabled": next_val})
+        update_config(hub.cfg, {"auto_deterrent_enabled": next_val}, allow_deterrent_enable=True)
         if not next_val:
             await hub.stop_deterrent_now("phone-toggle-off")
         else:

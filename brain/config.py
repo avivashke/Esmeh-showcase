@@ -38,6 +38,11 @@ class BrainConfig:
     gopro_source: str = "none"
     config_version: int = 2
     auto_deterrent_enabled: bool = True
+    # Deterrent-only confidence bar: the state machine stays silent unless a
+    # violation reaches this confidence. 0.0 = gate off (legacy behaviour).
+    # The deployed config sets 0.75 after a sofa cushion scored 0.63 as "dog"
+    # (2026-12-28) and kept triggering the deterrent.
+    deterrent_min_confidence: float = 0.0
     ignore_when_human_present: bool = True
     include_cat_class: bool = True  # Helpful for curled-up / brindle Whippets!
     boyka_visual_boost: bool = True  # Brindle-Whippet visual profile + zoomed sofa ROI pass
@@ -155,10 +160,22 @@ def save_config(cfg: BrainConfig, path: Path = CONFIG_PATH) -> BrainConfig:
     return cfg
 
 
-def update_config(cfg: BrainConfig, patch: dict[str, Any], path: Path = CONFIG_PATH) -> BrainConfig:
+def update_config(
+    cfg: BrainConfig,
+    patch: dict[str, Any],
+    path: Path = CONFIG_PATH,
+    allow_deterrent_enable: bool = False,
+) -> BrainConfig:
     valid_keys = set(asdict(BrainConfig()).keys())
     for k, v in patch.items():
         if k not in valid_keys:
+            continue
+        if k == "auto_deterrent_enabled" and bool(v) and not allow_deterrent_enable:
+            # Only the dedicated deterrent toggle endpoint may switch the
+            # deterrent ON. A generic config PATCH can turn it off but never
+            # on: on 2026-12-27 a settings save carrying a stale full form
+            # silently re-enabled it an hour after the owner turned it off,
+            # and the sounds came back the next morning.
             continue
         if k in ("auto_flash_enabled", "flash_on_sofa_motion"):
             # Permanently disabled at the owner's request (2026-12-27) - the
@@ -166,6 +183,8 @@ def update_config(cfg: BrainConfig, patch: dict[str, Any], path: Path = CONFIG_P
             v = False
         if k == "confidence_threshold":
             v = max(0.1, min(0.95, float(v)))
+        elif k == "deterrent_min_confidence":
+            v = max(0.0, min(0.99, float(v)))
         elif k == "approach_margin_pct":
             v = max(0.0, min(30.0, float(v)))
         elif k == "enter_confirm_sec":

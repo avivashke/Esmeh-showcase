@@ -536,3 +536,35 @@ def test_fsm_flicker_grace_and_boyka_visual_matcher_and_simulate_zone(tmp_path, 
             assert ws_msg["type"] == "play-recording"
             assert ws_msg["reason"] == "auto-sofa-sim"
 
+
+
+def test_deterrent_low_confidence_gate():
+    # Regression (2026-12-28): a cream sofa cushion was detected as "dog" at
+    # 0.63 confidence and fired the deterrent. With deterrent_min_confidence
+    # set, the FSM must stay silent under the bar and still play above it.
+    cfg = BrainConfig(
+        auto_deterrent_enabled=True,
+        enter_confirm_sec=0.5,
+        exit_confirm_sec=2.0,
+        deterrent_min_confidence=0.75,
+    )
+    recs = [{"id": "r1", "name": "רד!", "filename": "r1.wav", "enabled": True}]
+    fsm = DeterrentStateMachine()
+
+    cushion = AnalysisResult(
+        engine="yolov8s", dog_detected=True, dog_in_violation=True,
+        violating_zone="ספה", max_confidence=0.63,
+    )
+    assert fsm.tick(cushion, cfg, recs, now=10.0).kind == "none"
+    assert fsm.tick(cushion, cfg, recs, now=11.0).kind == "none"
+    assert fsm.state == "IDLE"
+    assert fsm.last_suppressed_reason == "low-confidence"
+
+    real_dog = AnalysisResult(
+        engine="yolov8s", dog_detected=True, dog_in_violation=True,
+        violating_zone="ספה", max_confidence=0.9,
+    )
+    assert fsm.tick(real_dog, cfg, recs, now=20.0).kind == "none"
+    act = fsm.tick(real_dog, cfg, recs, now=20.6)
+    assert act.kind == "play"
+    assert act.recording["id"] == "r1"

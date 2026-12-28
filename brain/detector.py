@@ -547,6 +547,14 @@ class DeterrentStateMachine:
             suppressed_reason = "talk-back-active"
         elif cfg.ignore_when_human_present and analysis.human_detected:
             suppressed_reason = "human-present"
+        elif (
+            float(getattr(cfg, "deterrent_min_confidence", 0.0) or 0.0) > 0.0
+            and analysis.max_confidence < float(cfg.deterrent_min_confidence)
+        ):
+            # Detection/recording keep working at the normal bar; only the
+            # SOUND is gated. A cream sofa cushion reached 0.63 as "dog" on
+            # 2026-12-28 - under the deployed 0.75 bar it stays silent.
+            suppressed_reason = "low-confidence"
         elif not enabled_recordings:
             suppressed_reason = "no-enabled-recordings"
         self.last_suppressed_reason = suppressed_reason
